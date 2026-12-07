@@ -34,6 +34,8 @@ type NativePlaylist = {
   track_count?: number
   confidence?: number
   model?: string
+  feedback?: 'helpful' | 'not_for_me' | ''
+  feedback_at?: number | null
   items?: NativePlaylistItem[]
 }
 
@@ -58,8 +60,14 @@ interface Window {
         confidence: number
         items: Array<{ track: NativeTrack; reason: string }>
       }) => Promise<NativePlaylist>
+      recordCurationFeedback: (
+        id: string,
+        feedback: 'helpful' | 'not_for_me',
+      ) => Promise<NativePlaylist>
       setFavorite: (track: NativeTrack, favorite: boolean) => Promise<boolean>
       listFavorites: () => Promise<NativeTrack[]>
+      cacheTracks: (tracks: NativeTrack[]) => Promise<number>
+      listCachedTracks: (limit?: number) => Promise<NativeTrack[]>
       recordListening: (session: {
         track: NativeTrack
         startedAt: number
@@ -72,6 +80,10 @@ interface Window {
         sessions: number
         seconds: number
         topTracks: Array<NativeTrack & { plays: number; seconds: number }>
+        feedback: {
+          helpful: number
+          not_for_me: number
+        }
       }>
       getSetting: (key: string) => Promise<string | null>
       setSetting: (key: string, value: string) => Promise<boolean>
@@ -91,6 +103,7 @@ interface Window {
         confidence: number
         model: string
         items: Array<{ track: NativeTrack; score: number; reason: string }>
+        rawJson: string
       }>
     }
     notify: (title: string, body: string) => Promise<boolean>

@@ -86,6 +86,66 @@ function tokenize(text) {
   return tokens
 }
 
+function candidateText(candidate) {
+  const track = candidate.track
+  return [
+    track.name,
+    track.artists,
+    track.album,
+    candidate.lyricExcerpt,
+    candidate.context,
+  ]
+    .filter(Boolean)
+    .join(' ')
+}
+
+function parseCurationPayload(serialized, rankedById) {
+  let payload
+  try {
+    payload = JSON.parse(serialized)
+  } catch {
+    throw new Error('AI 返回的内容不是有效 JSON')
+  }
+
+  if (
+    payload?.version !== 1 ||
+    typeof payload.scene !== 'string' ||
+    typeof payload.sceneLabel !== 'string' ||
+    !Array.isArray(payload.items)
+  ) {
+    throw new Error('AI 歌单 JSON 结构不完整')
+  }
+
+  const seen = new Set()
+  const items = payload.items.map((item, index) => {
+    const trackId = Number(item?.trackId)
+    const ranked = rankedById.get(trackId)
+    if (!ranked) throw new Error(`AI 返回了不存在的歌曲 ID：${item?.trackId}`)
+    if (seen.has(trackId)) throw new Error(`AI 返回了重复歌曲 ID：${trackId}`)
+    if (Number(item.position) !== index + 1) {
+      throw new Error('AI 歌单的播放顺序不连续')
+    }
+    if (typeof item.reason !== 'string' || item.reason.trim().length < 4) {
+      throw new Error(`歌曲 ${trackId} 缺少有效推荐理由`)
+    }
+    seen.add(trackId)
+    return {
+      track: ranked.track,
+      score: ranked.score,
+      reason: item.reason.trim(),
+    }
+  })
+
+  if (items.length === 0) throw new Error('AI 没有返回可用歌曲')
+  return {
+    scene: payload.scene,
+    sceneLabel: payload.sceneLabel,
+    confidence: Number(payload.confidence) || 0,
+    model: String(payload.model || 'local-naive-bayes-v1'),
+    items,
+  }
+}
+
 export class LocalAiCurator {
   constructor() {
     this.classifier = new natural.BayesClassifier()
@@ -113,15 +173,7 @@ export class LocalAiCurator {
 
   scoreCandidate(candidate, scene, historyIds) {
     const track = candidate.track
-    const text = [
-      track.name,
-      track.artists,
-      track.album,
-      candidate.lyricExcerpt,
-      candidate.context,
-    ]
-      .filter(Boolean)
-      .join(' ')
+    const text = candidateText(candidate)
     const classes = this.classifier.getClassifications(tokenize(text))
     const sorted = [...classes].sort((left, right) => right.value - left.value)
     const total = classes.reduce((sum, item) => sum + Math.max(0, item.value), 0) || 1
@@ -139,32 +191,58 @@ export class LocalAiCurator {
     return aiScore + keywordScore + historyScore
   }
 
-  curate({ query, candidates, historyIds = [] }) {
+  curate({ query, candidates, historyIds = [], rejectedScenes = [] }) {
     if (!Array.isArray(candidates) || candidates.length === 0) {
       throw new Error('没有可用于 AI 策展的候选歌曲')
     }
     const classified = this.classifyQuery(query)
     const recent = new Set(historyIds.map(Number))
-    const ranked = candidates
-      .filter((candidate) => candidate?.track?.id)
+    const uniqueCandidates = new Map()
+    for (const candidate of candidates) {
+      const track = candidate?.track
+      if (!track?.id || !track.name || !track.artists) continue
+      if (String(track.name).length > 72) continue
+      uniqueCandidates.set(Number(track.id), candidate)
+    }
+    const ranked = [...uniqueCandidates.values()]
       .map((candidate) => {
         const score = this.scoreCandidate(candidate, classified.scene, recent)
+        const text = candidateText(candidate)
+        const matches = (SCENE_KEYWORDS[classified.scene] ?? []).filter((keyword) =>
+          text.includes(keyword),
+        )
         return {
           track: candidate.track,
           score,
-          reason: `${classified.label}场景匹配度 ${Math.round(Math.min(1, score) * 100)}%`,
+          reason: matches.length
+            ? `${classified.label}场景命中：${matches.slice(0, 3).join('、')}`
+            : `${classified.label}语境匹配度 ${Math.round(Math.min(1, score) * 100)}%`,
         }
       })
       .sort((left, right) => right.score - left.score)
       .slice(0, Math.min(12, candidates.length))
 
     if (ranked.length === 0) throw new Error('AI 没有找到与场景匹配的歌曲')
-    return {
+    const rejected = rejectedScenes.find((item) => item.scene === classified.scene)
+    const confidencePenalty = Math.min(0.18, Number(rejected?.count ?? 0) * 0.03)
+    const confidence = Math.max(0.01, classified.confidence - confidencePenalty)
+    const rankedById = new Map(ranked.map((item) => [Number(item.track.id), item]))
+    const contract = {
+      version: 1,
       scene: classified.scene,
       sceneLabel: classified.label,
-      confidence: classified.confidence,
+      confidence,
       model: 'local-naive-bayes-v1',
-      items: ranked,
+      items: ranked.map((item, index) => ({
+        trackId: Number(item.track.id),
+        position: index + 1,
+        reason: item.reason,
+      })),
+    }
+    const rawJson = JSON.stringify(contract)
+    return {
+      ...parseCurationPayload(rawJson, rankedById),
+      rawJson,
     }
   }
 }

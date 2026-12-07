@@ -72,10 +72,19 @@ function registerIpc() {
       items,
     })
   })
+  ipcMain.handle('db:record-curation-feedback', (_event, { id, feedback }) =>
+    requireDatabase().recordCurationFeedback(String(id), String(feedback)),
+  )
   ipcMain.handle('db:set-favorite', (_event, { track, favorite }) =>
     requireDatabase().setFavorite(track, Boolean(favorite)),
   )
   ipcMain.handle('db:list-favorites', () => requireDatabase().listFavorites())
+  ipcMain.handle('db:cache-tracks', (_event, tracks) =>
+    requireDatabase().cacheTracks(Array.isArray(tracks) ? tracks : []),
+  )
+  ipcMain.handle('db:list-cached-tracks', (_event, limit) =>
+    requireDatabase().listCachedTracks(Number(limit) || 60),
+  )
   ipcMain.handle('db:record-listening', (_event, session) =>
     requireDatabase().recordListening(session),
   )
@@ -89,11 +98,12 @@ function registerIpc() {
 
   ipcMain.handle('ai:curate', (_event, payload) => {
     if (!aiCurator) throw new Error('AI 策展器尚未初始化')
-    const history = requireDatabase().getStats().topTracks ?? []
+    const stats = requireDatabase().getStats()
     return aiCurator.curate({
       query: String(payload?.query || ''),
       candidates: Array.isArray(payload?.candidates) ? payload.candidates : [],
-      historyIds: history.map((track) => track.id),
+      historyIds: (stats.topTracks ?? []).map((track) => track.id),
+      rejectedScenes: stats.rejectedScenes ?? [],
     })
   })
 

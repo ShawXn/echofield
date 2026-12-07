@@ -20,6 +20,10 @@ type NativeStats = {
   sessions: number
   seconds: number
   topTracks: Array<NativeTrack & { plays: number; seconds: number }>
+  feedback: {
+    helpful: number
+    not_for_me: number
+  }
 }
 
 const PROMPT_PRESETS = [
@@ -58,6 +62,18 @@ function nativeItemToTrack(item: NativePlaylistItem): Track {
   }
 }
 
+function cachedTrackToTrack(item: NativeTrack): Track {
+  return {
+    id: item.id,
+    name: item.name,
+    artists: item.artists,
+    album: item.album,
+    albumId: item.albumId ?? 0,
+    cover: item.cover,
+    duration: item.duration,
+  }
+}
+
 export function AiCuratorPage({ featuredTracks, onPlay }: AiCuratorPageProps) {
   const native = window.echofieldNative
   const [prompt, setPrompt] = useState('')
@@ -66,6 +82,8 @@ export function AiCuratorPage({ featuredTracks, onPlay }: AiCuratorPageProps) {
   const [playlist, setPlaylist] = useState<NativePlaylist | null>(null)
   const [savedPlaylists, setSavedPlaylists] = useState<NativePlaylist[]>([])
   const [stats, setStats] = useState<NativeStats | null>(null)
+  const [source, setSource] = useState<'online' | 'cache' | null>(null)
+  const [savingFeedback, setSavingFeedback] = useState(false)
 
   const refreshLocalData = useCallback(async () => {
     if (!native) return
@@ -101,16 +119,33 @@ export function AiCuratorPage({ featuredTracks, onPlay }: AiCuratorPageProps) {
         getPersonalizedNewSongs(30).catch(() => []),
         getDailyRecommendations().catch(() => []),
       ])
-      const candidates = uniqueTracks([
+      const onlineCandidates = uniqueTracks([
         ...searchResult,
         ...featuredTracks,
         ...fresh,
         ...daily,
       ]).slice(0, 32)
-      if (candidates.length < 4) throw new Error('网易云没有返回足够的候选歌曲')
+      let candidates = onlineCandidates
+      let candidateSource: 'online' | 'cache' = 'online'
+      if (onlineCandidates.length < 4) {
+        const cached = await native.database.listCachedTracks(60)
+        candidates = uniqueTracks([
+          ...onlineCandidates,
+          ...cached.map(cachedTrackToTrack),
+        ]).slice(0, 48)
+        candidateSource = 'cache'
+      } else {
+        await native.database.cacheTracks(onlineCandidates).catch(() => 0)
+      }
+      if (candidates.length < 4) {
+        throw new Error('网易云接口暂时不可用，本地也还没有足够缓存。联网成功生成一次后可离线复用。')
+      }
 
       const lyricCandidates = await Promise.all(
         candidates.slice(0, 24).map(async (track) => {
+          if (candidateSource === 'cache') {
+            return { track, lyricExcerpt: '', context: query }
+          }
           try {
             const lyric = await getLyric(track.id)
             return {
@@ -136,12 +171,27 @@ export function AiCuratorPage({ featuredTracks, onPlay }: AiCuratorPageProps) {
         items: result.items,
       })
       setPlaylist(saved)
+      setSource(candidateSource)
       await refreshLocalData()
       void native.notify('AI 场景歌单已生成', `${result.sceneLabel} · ${saved.items?.length ?? 0} 首`)
     } catch (nextError) {
       setError(nextError instanceof Error ? nextError.message : 'AI 策展失败')
     } finally {
       setGenerating(false)
+    }
+  }
+
+  const recordFeedback = async (feedback: 'helpful' | 'not_for_me') => {
+    if (!native || !playlist) return
+    setSavingFeedback(true)
+    try {
+      const updated = await native.database.recordCurationFeedback(playlist.id, feedback)
+      setPlaylist(updated)
+      await refreshLocalData()
+    } catch (nextError) {
+      setError(nextError instanceof Error ? nextError.message : '反馈保存失败')
+    } finally {
+      setSavingFeedback(false)
     }
   }
 
@@ -228,10 +278,33 @@ export function AiCuratorPage({ featuredTracks, onPlay }: AiCuratorPageProps) {
             <section className="curator-result">
               <div className="curator-result-head">
                 <div>
-                  <span>{playlist.scene.toUpperCase()} PLAYLIST</span>
+                  <span>
+                    {playlist.scene.toUpperCase()} PLAYLIST ·{' '}
+                    {source === 'cache' ? 'LOCAL CACHE' : 'ONLINE CANDIDATES'}
+                  </span>
                   <h2>{playlist.name}</h2>
                 </div>
                 <div className="curator-result-actions">
+                  <div className="curator-feedback" role="group" aria-label="AI 歌单反馈">
+                    <button
+                      className={playlist.feedback === 'helpful' ? 'active' : ''}
+                      onClick={() => void recordFeedback('helpful')}
+                      disabled={savingFeedback}
+                      title="这份歌单适合当前场景"
+                    >
+                      <Icon name="heart" size={13} filled={playlist.feedback === 'helpful'} />
+                      合适
+                    </button>
+                    <button
+                      className={playlist.feedback === 'not_for_me' ? 'active' : ''}
+                      onClick={() => void recordFeedback('not_for_me')}
+                      disabled={savingFeedback}
+                      title="这份歌单没有匹配当前场景"
+                    >
+                      <Icon name="close" size={13} />
+                      不合适
+                    </button>
+                  </div>
                   <button onClick={() => void native.exportPlaylist(playlist)}>
                     <Icon name="expand" size={14} />
                     导出
@@ -292,7 +365,12 @@ export function AiCuratorPage({ featuredTracks, onPlay }: AiCuratorPageProps) {
                   <button className="curator-playlist-main" onClick={() => void playPlaylist(item.id)}>
                     <strong>{item.name}</strong>
                     <small>
-                      {item.track_count ?? 0} 首 · {new Date(item.updated_at).toLocaleDateString('zh-CN')}
+                      {item.track_count ?? 0} 首 ·{' '}
+                      {item.feedback === 'helpful'
+                        ? '已认可'
+                        : item.feedback === 'not_for_me'
+                          ? '待调整'
+                          : '未反馈'}
                     </small>
                   </button>
                   <button
