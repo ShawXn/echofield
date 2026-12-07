@@ -69,7 +69,7 @@ $scenes = @(
   @{
     Title = '08 交付说明'
     Caption = '安装包与源码已生成，最终提交前需本人配音'
-    Narration = '当前安装包版本为零点幺点幺，源码仓库为 github dot com slash ShawXn slash echofield，Git 历史保留基线和四轮升级提交。课程要求视频本人出声讲解，这份自动配音成片仅用于对稿和镜头参考。'
+    Narration = '当前安装包版本为零点幺点幺，源码仓库为 github dot com slash ShawXn slash echofield，Git 历史保留基线和五轮升级提交。课程要求视频本人出声讲解，这份自动配音成片仅用于对稿和镜头参考。'
     Image = $null
     TitleOnly = $false
   }
