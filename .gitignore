@@ -10,3 +10,12 @@ probe/
 *.sqlite
 *-sessions.json
 .DS_Store
+deliverables/assets/
+deliverables/render*/
+deliverables/video-draft/
+refs/curator-check.png
+refs/curator-generated-check.png
+refs/desktop-home-check.png
+refs/installer-screen.png
+refs/packaged-error-screen.png
+refs/login-fix-package-check.png
