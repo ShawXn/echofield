@@ -1,12 +1,48 @@
 import http from 'node:http'
+import fs from 'node:fs'
+import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 
 const PORT = Number(process.env.PORT || 3001)
 const HOST = process.env.HOST || '127.0.0.1'
 const INTERNAL_API = process.env.INTERNAL_API || 'http://127.0.0.1:3002'
+const SESSION_STORE_PATH = process.env.SESSION_STORE_PATH || ''
 const SESSION_COOKIE = 'echofield_session'
 const SESSION_MAX_AGE_SECONDS = 7 * 24 * 60 * 60
 const sessions = new Map()
+
+function loadSessions() {
+  if (!SESSION_STORE_PATH || !fs.existsSync(SESSION_STORE_PATH)) return
+  try {
+    const stored = JSON.parse(fs.readFileSync(SESSION_STORE_PATH, 'utf8'))
+    for (const [id, session] of Object.entries(stored)) {
+      if (session?.neteaseCookie) {
+        sessions.set(id, {
+          neteaseCookie: String(session.neteaseCookie),
+          updatedAt: Number(session.updatedAt) || Date.now(),
+        })
+      }
+    }
+  } catch (error) {
+    console.warn('[echofield] session store load failed:', error)
+  }
+}
+
+function persistSessions() {
+  if (!SESSION_STORE_PATH) return
+  try {
+    fs.mkdirSync(path.dirname(SESSION_STORE_PATH), { recursive: true })
+    fs.writeFileSync(
+      SESSION_STORE_PATH,
+      JSON.stringify(Object.fromEntries(sessions), null, 2),
+      'utf8',
+    )
+  } catch (error) {
+    console.warn('[echofield] session store save failed:', error)
+  }
+}
+
+loadSessions()
 
 function parseCookies(header = '') {
   return Object.fromEntries(
@@ -85,6 +121,7 @@ const server = http.createServer((req, res) => {
             const parsed = JSON.parse(body.toString('utf8'))
             if (parsed?.code === 803 && typeof parsed.cookie === 'string' && parsed.cookie) {
               session.neteaseCookie = parsed.cookie
+              persistSessions()
               parsed.cookie = undefined
               body = Buffer.from(JSON.stringify(parsed))
             }
@@ -93,7 +130,10 @@ const server = http.createServer((req, res) => {
           }
         }
 
-        if (pathname === '/logout') session.neteaseCookie = ''
+        if (pathname === '/logout') {
+          session.neteaseCookie = ''
+          persistSessions()
+        }
 
         const headers = copyResponseHeaders(proxyRes.headers)
         headers['content-length'] = body.length
@@ -124,6 +164,7 @@ setInterval(() => {
   for (const [sessionId, session] of sessions) {
     if (session.updatedAt < expiresBefore) sessions.delete(sessionId)
   }
+  persistSessions()
 }, 60 * 60 * 1000).unref()
 
 server.listen(PORT, HOST, () => {

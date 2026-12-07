@@ -3,6 +3,9 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
+  "description": "Echofield desktop music journal and local AI playlist curator",
+  "author": "XinNing Xiao",
+  "main": "electron/main.mjs",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
@@ -10,13 +13,18 @@
     "check": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "api": "node server/api.mjs",
-    "api:session": "node server/session-api.mjs"
+    "api:session": "node server/session-api.mjs",
+    "desktop:run": "pnpm build && electron .",
+    "desktop:dir": "pnpm build && electron-builder --dir",
+    "desktop:package": "pnpm build && electron-builder --win nsis"
   },
   "dependencies": {
     "@neteasecloudmusicapienhanced/api": "^4.41.1",
     "gsap": "^3.15.1",
+    "natural": "^8.2.6",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "sql.js": "^1.17.0",
     "three": "^0.187.0"
   },
   "devDependencies": {
@@ -24,7 +32,40 @@
     "@types/react-dom": "^19.3.0",
     "@types/three": "^0.187.0",
     "@vitejs/plugin-react": "^6.3.0",
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0",
     "typescript": "^7.0.2",
     "vite": "^8.3.8"
+  },
+  "build": {
+    "appId": "com.echofield.desktop",
+    "productName": "Echofield",
+    "npmRebuild": false,
+    "buildDependenciesFromSource": false,
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "server/**/*",
+      "package.json"
+    ],
+    "asar": true,
+    "asarUnpack": [
+      "node_modules/sql.js/dist/**/*",
+      "node_modules/@neteasecloudmusicapienhanced/**/*"
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    }
   }
 }

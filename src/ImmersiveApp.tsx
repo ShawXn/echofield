@@ -13,6 +13,7 @@ import { AudioEngine } from './audio/engine'
 import { Visualizer } from './scene/visualizer'
 import { AlbumBrowser } from './components/AlbumBrowser'
 import { AlbumDetail } from './components/AlbumDetail'
+import { AiCuratorPage } from './components/AiCuratorPage'
 import { DiscoverPage } from './components/DiscoverPage'
 import { SearchPage } from './components/SearchPage'
 import {
@@ -52,7 +53,7 @@ import type { Album } from './data/albums'
 type Panel = 'search' | 'library' | 'queue' | null
 type RepeatMode = 'off' | 'all' | 'one'
 type QrStage = 'loading' | 'waiting' | 'scanned' | 'success' | 'expired' | 'error'
-type ExperienceView = 'albums' | 'albumDetail' | 'discover' | 'search' | 'player'
+type ExperienceView = 'albums' | 'albumDetail' | 'discover' | 'search' | 'curator' | 'player'
 type SearchScope = 'songs' | 'artists' | 'albums'
 
 type QrState = {
@@ -288,6 +289,12 @@ export default function ImmersiveApp() {
   const playerTransitionTimerRef = useRef(0)
   const nextRef = useRef<(() => void) | null>(null)
   const [engine] = useState(() => new AudioEngine())
+  const native = window.echofieldNative
+  const listeningSessionRef = useRef<{
+    track: Track
+    startedAt: number
+    context: string
+  } | null>(null)
 
   const [view, setView] = useState<ExperienceView>(PUBLIC_DEMO_MODE ? 'discover' : 'albums')
   const [activeAlbumIndex, setActiveAlbumIndex] = useState(INITIAL_ALBUM_INDEX)
@@ -425,6 +432,27 @@ export default function ImmersiveApp() {
       /* Storage can be unavailable in private windows. */
     }
   }, [favorites])
+
+  useEffect(() => {
+    if (!native) return
+    void native.database.listFavorites().then((saved) => {
+      setFavorites((current) =>
+        uniqueTracks([
+          ...current,
+          ...saved.map((track) => ({
+            id: track.id,
+            name: track.name,
+            artists: track.artists,
+            album: track.album,
+            albumId: track.albumId ?? 0,
+            cover: track.cover,
+            duration: track.duration,
+            mvId: track.mvId,
+          })),
+        ]),
+      )
+    })
+  }, [native])
 
   useEffect(() => {
     try {
@@ -714,9 +742,38 @@ export default function ImmersiveApp() {
     setSelectedAlbum(null)
   }, [])
 
+  const finishListeningSession = useCallback(() => {
+    const session = listeningSessionRef.current
+    if (!session) return
+    listeningSessionRef.current = null
+    if (!native) return
+    void native.database.recordListening({
+      track: session.track,
+      startedAt: session.startedAt,
+      endedAt: Date.now(),
+      playedSeconds: Math.max(0, Math.round(engine.audio.currentTime || 0)),
+      context: session.context,
+    })
+  }, [engine, native])
+
+  useEffect(() => {
+    const finish = () => finishListeningSession()
+    window.addEventListener('beforeunload', finish)
+    return () => {
+      window.removeEventListener('beforeunload', finish)
+      finish()
+    }
+  }, [finishListeningSession])
+
   const playTrack = useCallback(
     async (track: Track, source?: Track[], options: PlayTrackOptions = {}) => {
       const { openPlayer = true } = options
+      finishListeningSession()
+      listeningSessionRef.current = {
+        track,
+        startedAt: Date.now(),
+        context: query.trim() || view,
+      }
       const requestId = ++playRequestRef.current
       const nextQueue = source?.length ? source : trackInList(queue, track.id) ? queue : [track]
       const index = nextQueue.findIndex((item) => item.id === track.id)
@@ -786,7 +843,7 @@ export default function ImmersiveApp() {
         if (requestId === playRequestRef.current) setLoadingTrack(null)
       }
     },
-    [engine, enterPlayer, queue, view],
+    [engine, enterPlayer, finishListeningSession, query, queue, view],
   )
 
   const playNext = useCallback(
@@ -892,6 +949,12 @@ export default function ImmersiveApp() {
     setSearchSeed((value) => value + 1)
   }, [])
 
+  const openCurator = useCallback(() => {
+    setPanel(null)
+    setSelectedAlbum(null)
+    setView('curator')
+  }, [])
+
   useEffect(() => {
     nextRef.current = () => playNext(false)
   }, [playNext])
@@ -899,7 +962,11 @@ export default function ImmersiveApp() {
   useEffect(() => {
     const audio = engine.audio
     const onMeta = () => setDuration(audio.duration || 0)
-    const onPlay = () => setPlaying(true)
+    const onPlay = () => {
+      setPlaying(true)
+      const track = currentRef.current
+      if (native && track) void native.notify('Echofield 正在播放', `${track.name} · ${track.artists}`)
+    }
     const onPause = () => setPlaying(false)
     const onEnded = () => {
       setPlaying(false)
@@ -954,7 +1021,7 @@ export default function ImmersiveApp() {
       audio.removeEventListener('ended', onEnded)
       audio.removeEventListener('error', onError)
     }
-  }, [engine])
+  }, [engine, native])
 
   useEffect(() => {
     engine.setVolume(muted ? 0 : volume)
@@ -1023,6 +1090,7 @@ export default function ImmersiveApp() {
 
   const toggleFavorite = useCallback(() => {
     if (!current) return
+    if (native) void native.database.setFavorite(current, !favoriteActive)
     setFavorites((list) => {
       if (trackInList(list, current.id)) {
         setNotice('已从收藏中移除')
@@ -1031,7 +1099,7 @@ export default function ImmersiveApp() {
       setNotice('已收藏到本地音乐库')
       return [current, ...list]
     })
-  }, [current])
+  }, [current, favoriteActive, native])
 
   const rememberSearch = useCallback((keyword: string, scope: SearchScope) => {
     setSearchHistory((history) =>
@@ -1563,6 +1631,11 @@ export default function ImmersiveApp() {
           <button className={view === 'search' && !panel ? 'active' : ''} onClick={openSearch}>
             搜索
           </button>
+          {native && (
+            <button className={view === 'curator' && !panel ? 'active' : ''} onClick={openCurator}>
+              AI 策展
+            </button>
+          )}
         </nav>
 
         <form className="search" onSubmit={submitSearch}>
@@ -1959,6 +2032,13 @@ export default function ImmersiveApp() {
           seed={searchSeed}
           featuredTracks={homeTracks}
           onQueryChange={setQuery}
+          onPlay={(track, queue) => void playTrack(track, queue)}
+        />
+      )}
+
+      {view === 'curator' && (
+        <AiCuratorPage
+          featuredTracks={homeTracks}
           onPlay={(track, queue) => void playTrack(track, queue)}
         />
       )}

@@ -1,0 +1,209 @@
+import { app, BrowserWindow, dialog, ipcMain, Notification, shell } from 'electron'
+import { randomUUID } from 'node:crypto'
+import fs from 'node:fs'
+import net from 'node:net'
+import path from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { EchofieldDatabase } from './database.mjs'
+import { LocalAiCurator } from './ai-curator.mjs'
+import { startDesktopServer } from '../server/desktop-server.mjs'
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const appRoot = path.join(__dirname, '..')
+let mainWindow = null
+let desktopServer = null
+let database = null
+let aiCurator = null
+
+function getFreePort() {
+  return new Promise((resolve, reject) => {
+    const server = net.createServer()
+    server.once('error', reject)
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address()
+      const port = typeof address === 'object' && address ? address.port : 0
+      server.close(() => resolve(port))
+    })
+  })
+}
+
+async function waitForService(url, timeoutMs = 20_000) {
+  const startedAt = Date.now()
+  while (Date.now() - startedAt < timeoutMs) {
+    try {
+      const response = await fetch(url)
+      if (response.ok) return
+    } catch {
+      /* Service is still starting. */
+    }
+    await new Promise((resolve) => setTimeout(resolve, 300))
+  }
+  throw new Error(`服务启动超时：${url}`)
+}
+
+function requireDatabase() {
+  if (!database) throw new Error('本地数据库尚未初始化')
+  return database
+}
+
+function registerIpc() {
+  ipcMain.handle('native:get-info', () => ({
+    isDesktop: true,
+    version: app.getVersion(),
+    platform: process.platform,
+    databasePath: database?.filePath ?? '',
+  }))
+
+  ipcMain.handle('db:list-playlists', () => requireDatabase().listPlaylists())
+  ipcMain.handle('db:get-playlist', (_event, id) => requireDatabase().getPlaylist(String(id)))
+  ipcMain.handle('db:delete-playlist', (_event, id) =>
+    requireDatabase().deletePlaylist(String(id)),
+  )
+  ipcMain.handle('db:save-curation', (_event, payload) => {
+    const id = String(payload?.id || randomUUID())
+    const items = Array.isArray(payload?.items) ? payload.items : []
+    return requireDatabase().saveCuration({
+      id,
+      name: String(payload?.name || 'AI 场景歌单'),
+      query: String(payload?.query || ''),
+      scene: String(payload?.scene || ''),
+      model: String(payload?.model || 'local-naive-bayes-v1'),
+      confidence: Number(payload?.confidence || 0),
+      items,
+    })
+  })
+  ipcMain.handle('db:set-favorite', (_event, { track, favorite }) =>
+    requireDatabase().setFavorite(track, Boolean(favorite)),
+  )
+  ipcMain.handle('db:list-favorites', () => requireDatabase().listFavorites())
+  ipcMain.handle('db:record-listening', (_event, session) =>
+    requireDatabase().recordListening(session),
+  )
+  ipcMain.handle('db:get-stats', () => requireDatabase().getStats())
+  ipcMain.handle('db:get-setting', (_event, key) =>
+    requireDatabase().getSetting(String(key)),
+  )
+  ipcMain.handle('db:set-setting', (_event, { key, value }) =>
+    requireDatabase().setSetting(String(key), String(value)),
+  )
+
+  ipcMain.handle('ai:curate', (_event, payload) => {
+    if (!aiCurator) throw new Error('AI 策展器尚未初始化')
+    const history = requireDatabase().getStats().topTracks ?? []
+    return aiCurator.curate({
+      query: String(payload?.query || ''),
+      candidates: Array.isArray(payload?.candidates) ? payload.candidates : [],
+      historyIds: history.map((track) => track.id),
+    })
+  })
+
+  ipcMain.handle('native:notify', (_event, { title, body }) => {
+    if (!Notification.isSupported()) return false
+    new Notification({
+      title: String(title || 'Echofield'),
+      body: String(body || ''),
+    }).show()
+    return true
+  })
+
+  ipcMain.handle('native:export-playlist', async (_event, playlist) => {
+    const result = await dialog.showSaveDialog(mainWindow, {
+      title: '导出 AI 场景歌单',
+      defaultPath: `${String(playlist?.name || 'echofield-playlist').replace(/[\\/:*?"<>|]/g, '-')}.json`,
+      filters: [{ name: 'JSON', extensions: ['json'] }],
+    })
+    if (result.canceled || !result.filePath) return null
+    fs.writeFileSync(result.filePath, JSON.stringify(playlist, null, 2), 'utf8')
+    return result.filePath
+  })
+
+  ipcMain.handle('native:open-data-folder', async () => {
+    await shell.openPath(app.getPath('userData'))
+    return true
+  })
+
+  ipcMain.handle('native:export-database', async () => {
+    const result = await dialog.showSaveDialog(mainWindow, {
+      title: '导出本地数据库',
+      defaultPath: 'echofield.sqlite',
+      filters: [{ name: 'SQLite', extensions: ['sqlite', 'db'] }],
+    })
+    if (result.canceled || !result.filePath) return null
+    requireDatabase().exportToFile(result.filePath)
+    return result.filePath
+  })
+}
+
+async function boot() {
+  const apiPort = await getFreePort()
+  const sessionPort = await getFreePort()
+  const sessionStorePath = path.join(app.getPath('userData'), 'netease-sessions.json')
+
+  process.env.PORT = String(apiPort)
+  process.env.HOST = '127.0.0.1'
+  await import(pathToFileURL(path.join(appRoot, 'server', 'api.mjs')).href)
+  await waitForService(`http://127.0.0.1:${apiPort}/user/account`)
+
+  process.env.PORT = String(sessionPort)
+  process.env.HOST = '127.0.0.1'
+  process.env.INTERNAL_API = `http://127.0.0.1:${apiPort}`
+  process.env.SESSION_STORE_PATH = sessionStorePath
+  await import(pathToFileURL(path.join(appRoot, 'server', 'session-api.mjs')).href)
+  await waitForService(`http://127.0.0.1:${sessionPort}/user/account`)
+
+  const databasePath = path.join(app.getPath('userData'), 'echofield.sqlite')
+  database = await EchofieldDatabase.open(databasePath)
+  aiCurator = new LocalAiCurator()
+  registerIpc()
+
+  desktopServer = await startDesktopServer({
+    distDir: path.join(appRoot, 'dist'),
+    apiTarget: `http://127.0.0.1:${sessionPort}`,
+  })
+
+  mainWindow = new BrowserWindow({
+    width: 1480,
+    height: 940,
+    minWidth: 1024,
+    minHeight: 700,
+    backgroundColor: '#07090c',
+    title: 'Echofield',
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.mjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false,
+    },
+  })
+  await mainWindow.loadURL(desktopServer.url)
+  mainWindow.once('ready-to-show', () => mainWindow?.show())
+}
+
+const hasLock = app.requestSingleInstanceLock()
+if (!hasLock) {
+  app.quit()
+} else {
+  app.on('second-instance', () => {
+    if (!mainWindow) return
+    if (mainWindow.isMinimized()) mainWindow.restore()
+    mainWindow.focus()
+  })
+
+  app.whenReady().then(boot).catch((error) => {
+    console.error('[echofield] desktop boot failed:', error)
+    dialog.showErrorBox('Echofield 启动失败', String(error?.message || error))
+    app.quit()
+  })
+
+  app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') app.quit()
+  })
+
+  app.on('before-quit', () => {
+    database?.close()
+    database = null
+    void desktopServer?.close()
+    desktopServer = null
+  })
+}
