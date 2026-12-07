@@ -1,8 +1,12 @@
 node_modules/
 dist/
+release/
+.vite/
 .edge-profile/
 .edge-profile*/
 .edge-test/
 probe/
 *.log
+*.sqlite
+*-sessions.json
 .DS_Store
