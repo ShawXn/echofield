@@ -10,6 +10,14 @@ import { startDesktopServer } from '../server/desktop-server.mjs'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const appRoot = path.join(__dirname, '..')
+
+function ignoreBrokenPipe(error) {
+  if (error?.code !== 'EPIPE') throw error
+}
+
+process.stdout.on('error', ignoreBrokenPipe)
+process.stderr.on('error', ignoreBrokenPipe)
+
 let mainWindow = null
 let desktopServer = null
 let database = null

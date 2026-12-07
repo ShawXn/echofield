@@ -60,6 +60,7 @@
       "node_modules/@neteasecloudmusicapienhanced/**/*"
     ],
     "win": {
+      "icon": "build/icon.ico",
       "target": [
         "nsis"
       ]
