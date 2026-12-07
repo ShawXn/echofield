@@ -118,7 +118,7 @@ pnpm test
 pnpm check
 ```
 
-`pnpm test` 会验证 AI JSON 契约、真实候选 ID、SQLite 表结构、数据持久化和反馈读写。`pnpm check` 会执行 TypeScript 检查和 Vite 生产构建。
+`pnpm test` 会验证 AI JSON 契约、真实候选 ID、SQLite 表结构、数据持久化、反馈读写，以及扫码 `803` 后的 Cookie 捕获和进程重启恢复。`pnpm check` 会执行 TypeScript 检查和 Vite 生产构建。
 
 已完成的桌面验收：
 
@@ -126,6 +126,7 @@ pnpm check
 - 安装包构建成功，图标和 NSIS 向导正常。
 - `win-unpacked` 版本启动，内置 API、SQLite 和 AI 策展可运行。
 - 静默安装到独立目录后，安装版可再次启动并生成 AI 歌单。
+- 扫码会话使用持久化桌面会话 ID，登录 Cookie 不再因每次请求重新随机而丢失。
 - 模拟网易云搜索、推荐和歌词接口失败时，`LOCAL CACHE` 回退成功。
 - 浏览器控制台无异常，主进程无 `EPIPE` 崩溃。
 
@@ -147,7 +148,16 @@ src/audio/engine.ts        HTMLAudioElement 与 Web Audio
 src/scene/visualizer.ts    Three.js 粒子风场
 scripts/ai-curator-check.mjs      AI 契约测试
 scripts/database-check.mjs        SQLite 持久化测试
+scripts/session-api-check.mjs     扫码 Cookie 与会话恢复测试
 ```
+
+## 提交材料
+
+- 作品说明 Word/PDF：`deliverables/Echofield_作品说明文档_v0.1.1.docx` 与同名 PDF。
+- AI 使用说明：`deliverables/AI使用说明.md`。
+- 演示视频草稿：`deliverables/Echofield_演示视频草稿_v0.1.1.mp4`。
+- 本人视频录制脚本：`deliverables/演示视频录制脚本.md`。
+- 提交清单：`deliverables/提交清单.md`。
 
 ## 已知限制
 
