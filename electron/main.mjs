@@ -49,6 +49,33 @@ async function waitForService(url, timeoutMs = 20_000) {
   throw new Error(`服务启动超时：${url}`)
 }
 
+async function detectPublicIp() {
+  const providers = [
+    {
+      url: 'https://myip.ipip.net/json',
+      read: (data) => data?.data?.ip,
+    },
+    {
+      url: 'https://api.ipify.org?format=json',
+      read: (data) => data?.ip,
+    },
+  ]
+  for (const provider of providers) {
+    try {
+      const response = await fetch(provider.url, {
+        signal: AbortSignal.timeout(7000),
+        headers: { 'user-agent': 'Echofield desktop' },
+      })
+      if (!response.ok) continue
+      const value = String(provider.read(await response.json()) || '').trim()
+      if (/^(?:\d{1,3}\.){3}\d{1,3}$/.test(value)) return value
+    } catch {
+      // Try the next provider.
+    }
+  }
+  return ''
+}
+
 function requireDatabase() {
   if (!database) throw new Error('本地数据库尚未初始化')
   return database
@@ -168,6 +195,9 @@ async function boot() {
   const apiPort = await getFreePort()
   const sessionPort = await getFreePort()
   const sessionStorePath = path.join(app.getPath('userData'), 'netease-sessions.json')
+  const publicIp = await detectPublicIp()
+  process.env.ENABLE_RANDOM_CN_IP = 'false'
+  process.env.ECHOFIELD_PUBLIC_IP = publicIp
 
   process.env.PORT = String(apiPort)
   process.env.HOST = '127.0.0.1'

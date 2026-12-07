@@ -8,6 +8,7 @@ const HOST = process.env.HOST || '127.0.0.1'
 const INTERNAL_API = process.env.INTERNAL_API || 'http://127.0.0.1:3002'
 const SESSION_STORE_PATH = process.env.SESSION_STORE_PATH || ''
 const SESSION_LOG_PATH = process.env.SESSION_LOG_PATH || ''
+const PUBLIC_IP = process.env.ECHOFIELD_PUBLIC_IP || ''
 const SESSION_COOKIE = 'echofield_session'
 const SESSION_HEADER = 'x-echofield-session-id'
 const SESSION_MAX_AGE_SECONDS = 7 * 24 * 60 * 60
@@ -139,6 +140,10 @@ const server = http.createServer((req, res) => {
   const pathname = new URL(req.url || '/', INTERNAL_API).pathname
   const target = new URL(req.url || '/', INTERNAL_API)
   if (session.neteaseCookie) target.searchParams.set('cookie', session.neteaseCookie)
+  if (PUBLIC_IP) {
+    target.searchParams.set('realIP', PUBLIC_IP)
+    target.searchParams.set('randomCNIP', 'false')
+  }
   if (process.env.ECHOFIELD_DEBUG_SESSION) {
     console.log(
       `[echofield] session request id=${sessionId} requested=${explicitSessionId || '-'} explicit=${Boolean(explicitSessionId)} size=${sessions.size} path=${pathname} hasCookie=${Boolean(session.neteaseCookie)}`,
@@ -168,7 +173,7 @@ const server = http.createServer((req, res) => {
             const code = Number(parsed?.code ?? parsed?.data?.code)
             const message = String(parsed?.message ?? parsed?.data?.message ?? '').slice(0, 80)
             appendAuthLog(
-              `qr_check code=${code || 'unknown'} message=${message || '-'} session=${sessionId.slice(0, 8)} hasBodyCookie=${Boolean(parsed?.cookie || parsed?.data?.cookie)} hasSetCookie=${upstreamSetCookies.length > 0}`,
+              `qr_check code=${code || 'unknown'} message=${message || '-'} session=${sessionId.slice(0, 8)} realIP=${Boolean(PUBLIC_IP)} hasBodyCookie=${Boolean(parsed?.cookie || parsed?.data?.cookie)} hasSetCookie=${upstreamSetCookies.length > 0}`,
             )
             if (code === 803) {
               const cookie = normalizeCookie([
