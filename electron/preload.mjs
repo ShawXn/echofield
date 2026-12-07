@@ -7,9 +7,13 @@ contextBridge.exposeInMainWorld('echofieldNative', {
     getPlaylist: (id) => ipcRenderer.invoke('db:get-playlist', id),
     deletePlaylist: (id) => ipcRenderer.invoke('db:delete-playlist', id),
     saveCuration: (payload) => ipcRenderer.invoke('db:save-curation', payload),
+    recordCurationFeedback: (id, feedback) =>
+      ipcRenderer.invoke('db:record-curation-feedback', { id, feedback }),
     setFavorite: (track, favorite) =>
       ipcRenderer.invoke('db:set-favorite', { track, favorite }),
     listFavorites: () => ipcRenderer.invoke('db:list-favorites'),
+    cacheTracks: (tracks) => ipcRenderer.invoke('db:cache-tracks', tracks),
+    listCachedTracks: (limit) => ipcRenderer.invoke('db:list-cached-tracks', limit),
     recordListening: (session) => ipcRenderer.invoke('db:record-listening', session),
     getStats: () => ipcRenderer.invoke('db:get-stats'),
     getSetting: (key) => ipcRenderer.invoke('db:get-setting', key),

@@ -80,7 +80,9 @@ export class EchofieldDatabase {
         scene TEXT NOT NULL,
         model TEXT NOT NULL,
         confidence REAL NOT NULL DEFAULT 0,
-        created_at INTEGER NOT NULL
+        created_at INTEGER NOT NULL,
+        feedback TEXT NOT NULL DEFAULT '',
+        feedback_at INTEGER
       );
 
       CREATE TABLE IF NOT EXISTS settings (
@@ -93,7 +95,16 @@ export class EchofieldDatabase {
       CREATE INDEX IF NOT EXISTS idx_listening_sessions_started
         ON listening_sessions(started_at DESC);
     `)
+    this.ensureColumn('ai_curations', 'feedback', "TEXT NOT NULL DEFAULT ''")
+    this.ensureColumn('ai_curations', 'feedback_at', 'INTEGER')
     this.persist()
+  }
+
+  ensureColumn(table, column, definition) {
+    const columns = this.all(`PRAGMA table_info(${table})`)
+    if (!columns.some((item) => item.name === column)) {
+      this.db.run(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`)
+    }
   }
 
   persist() {
@@ -175,16 +186,24 @@ export class EchofieldDatabase {
 
   listPlaylists() {
     return this.all(`
-      SELECT p.*, COUNT(i.track_id) AS track_count
+      SELECT p.*, COUNT(i.track_id) AS track_count,
+             a.confidence, a.model, a.feedback, a.feedback_at
       FROM playlists p
       LEFT JOIN playlist_items i ON i.playlist_id = p.id
+      LEFT JOIN ai_curations a ON a.id = p.id
       GROUP BY p.id
       ORDER BY p.updated_at DESC
     `)
   }
 
   getPlaylist(id) {
-    const playlist = this.all('SELECT * FROM playlists WHERE id = ?', [id])[0]
+    const playlist = this.all(
+      `SELECT p.*, a.confidence, a.model, a.feedback, a.feedback_at
+       FROM playlists p
+       LEFT JOIN ai_curations a ON a.id = p.id
+       WHERE p.id = ?`,
+      [id],
+    )[0]
     if (!playlist) return null
     const items = this.all(
       `SELECT i.position, i.reason, t.*
@@ -195,6 +214,19 @@ export class EchofieldDatabase {
       [id],
     )
     return { ...playlist, items }
+  }
+
+  recordCurationFeedback(id, feedback) {
+    if (!['helpful', 'not_for_me'].includes(feedback)) {
+      throw new Error('不支持的 AI 歌单反馈')
+    }
+    this.db.run('UPDATE ai_curations SET feedback = ?, feedback_at = ? WHERE id = ?', [
+      feedback,
+      Date.now(),
+      id,
+    ])
+    this.persist()
+    return this.getPlaylist(id)
   }
 
   deletePlaylist(id) {
@@ -216,6 +248,33 @@ export class EchofieldDatabase {
 
   listFavorites() {
     return this.all('SELECT * FROM tracks WHERE is_favorite = 1 ORDER BY updated_at DESC')
+  }
+
+  cacheTracks(tracks) {
+    if (!Array.isArray(tracks) || tracks.length === 0) return 0
+    this.db.run('BEGIN TRANSACTION')
+    try {
+      for (const track of tracks) {
+        if (track?.id) this.upsertTrack(track)
+      }
+      this.db.run('COMMIT')
+      this.persist()
+      return tracks.length
+    } catch (error) {
+      this.db.run('ROLLBACK')
+      throw error
+    }
+  }
+
+  listCachedTracks(limit = 60) {
+    return this.all(
+      `SELECT id, name, artists, album, cover, duration, updated_at
+       FROM tracks
+       WHERE name <> '' AND artists <> ''
+       ORDER BY updated_at DESC
+       LIMIT ?`,
+      [Math.max(1, Math.min(200, Number(limit) || 60))],
+    )
   }
 
   recordListening(session) {
@@ -258,7 +317,19 @@ export class EchofieldDatabase {
       ORDER BY plays DESC, seconds DESC
       LIMIT 10
     `)
-    return { ...totals, topTracks }
+    const feedback = this.all(`
+      SELECT
+        COALESCE(SUM(feedback = 'helpful'), 0) AS helpful,
+        COALESCE(SUM(feedback = 'not_for_me'), 0) AS not_for_me
+      FROM ai_curations
+    `)[0]
+    const rejectedScenes = this.all(`
+      SELECT scene, COUNT(*) AS count
+      FROM ai_curations
+      WHERE feedback = 'not_for_me'
+      GROUP BY scene
+    `)
+    return { ...totals, topTracks, feedback, rejectedScenes }
   }
 
   getSetting(key) {
