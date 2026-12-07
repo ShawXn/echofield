@@ -337,6 +337,7 @@ export default function ImmersiveApp() {
   const [favorites, setFavorites] = useState<Track[]>(readFavorites)
 
   const [account, setAccount] = useState<Account | null>(null)
+  const [appVersion, setAppVersion] = useState('')
   const [playlists, setPlaylists] = useState<Playlist[]>([])
   const [playlistsLoading, setPlaylistsLoading] = useState(false)
   const [albumCatalog, setAlbumCatalog] = useState<Album[]>([])
@@ -433,6 +434,11 @@ export default function ImmersiveApp() {
       /* Storage can be unavailable in private windows. */
     }
   }, [favorites])
+
+  useEffect(() => {
+    if (!native) return
+    void native.getInfo().then((info) => setAppVersion(info.version)).catch(() => {})
+  }, [native])
 
   useEffect(() => {
     if (!native) return
@@ -1694,7 +1700,10 @@ export default function ImmersiveApp() {
         <div className="top-actions">
           <span className={`source-status${apiOnline === false ? ' offline' : ''}`}>
             <i />
-            <span>{apiOnline === false ? '接口离线' : account ? '网易云已登录' : '网易云在线'}</span>
+            <span>
+              {apiOnline === false ? '接口离线' : account ? '网易云已登录' : '网易云在线'}
+              {appVersion ? ` · v${appVersion}` : ''}
+            </span>
           </span>
           <button
             className="chrome-button"

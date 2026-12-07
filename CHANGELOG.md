@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.5
+
+- Detect the desktop public IP once at startup and pin Netease requests to the same network identity.
+- Disable random or placeholder IP headers that caused `登录环境异常`.
+- Show the running application version in the desktop status bar.
+
 ## 0.1.4
 
 - Keep the QR polling effect alive when the state changes from waiting to scanned.

@@ -39,6 +39,7 @@ function startSessionApi(port, internalApi, storePath) {
       HOST: '127.0.0.1',
       INTERNAL_API: internalApi,
       SESSION_STORE_PATH: storePath,
+      ECHOFIELD_PUBLIC_IP: '58.19.30.37',
     },
     stdio: 'ignore',
   })
@@ -56,12 +57,16 @@ const sessionId = randomUUID()
 let sessionProcess
 let internalServer
 let forwardedCookie = ''
+let forwardedRealIp = ''
+let forwardedRandomCnIp = ''
 
 try {
   internalServer = http.createServer((req, res) => {
     const url = new URL(req.url || '/', 'http://127.0.0.1')
     res.setHeader('content-type', 'application/json')
     if (url.pathname === '/login/qr/check') {
+      forwardedRealIp = url.searchParams.get('realIP') || ''
+      forwardedRandomCnIp = url.searchParams.get('randomCNIP') || ''
       res.setHeader('set-cookie', ['MUSIC_U=test-token; Path=/; HttpOnly'])
       res.end(JSON.stringify({ code: '803', message: '授权登陆成功' }))
       return
@@ -102,6 +107,8 @@ try {
   const qrPayload = await qrResponse.json()
   assert.equal(Number(qrPayload.code), 803)
   assert.equal(qrPayload.cookie, undefined)
+  assert.equal(forwardedRealIp, '58.19.30.37')
+  assert.equal(forwardedRandomCnIp, 'false')
 
   const accountResponse = await fetch(`${sessionBase}/user/account`, { headers })
   const accountPayload = await accountResponse.json()
