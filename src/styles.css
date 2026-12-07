@@ -2324,6 +2324,29 @@ input:focus-visible {
   font-size: 22px;
 }
 
+.qr-overlay.scanned > span {
+  width: 150px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 20px 14px;
+  border-radius: 8px;
+  background: rgba(13, 16, 21, 0.94);
+  color: #f3f1eb;
+  text-align: center;
+}
+
+.qr-overlay.scanned strong {
+  font-size: 17px;
+  font-weight: 560;
+}
+
+.qr-overlay.scanned small {
+  color: rgba(255, 255, 255, 0.62);
+  font-size: 10px;
+}
+
 .qr-frame.stage-success {
   filter: blur(2px);
 }

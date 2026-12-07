@@ -62,7 +62,8 @@ try {
     const url = new URL(req.url || '/', 'http://127.0.0.1')
     res.setHeader('content-type', 'application/json')
     if (url.pathname === '/login/qr/check') {
-      res.end(JSON.stringify({ code: 803, message: '授权登陆成功', cookie: 'MUSIC_U=test-token' }))
+      res.setHeader('set-cookie', ['MUSIC_U=test-token; Path=/; HttpOnly'])
+      res.end(JSON.stringify({ code: '803', message: '授权登陆成功' }))
       return
     }
     if (url.pathname === '/user/account') {
@@ -99,7 +100,7 @@ try {
 
   const qrResponse = await fetch(`${sessionBase}/login/qr/check?key=test`, { headers })
   const qrPayload = await qrResponse.json()
-  assert.equal(qrPayload.code, 803)
+  assert.equal(Number(qrPayload.code), 803)
   assert.equal(qrPayload.cookie, undefined)
 
   const accountResponse = await fetch(`${sessionBase}/user/account`, { headers })

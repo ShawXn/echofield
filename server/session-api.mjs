@@ -7,6 +7,7 @@ const PORT = Number(process.env.PORT || 3001)
 const HOST = process.env.HOST || '127.0.0.1'
 const INTERNAL_API = process.env.INTERNAL_API || 'http://127.0.0.1:3002'
 const SESSION_STORE_PATH = process.env.SESSION_STORE_PATH || ''
+const SESSION_LOG_PATH = process.env.SESSION_LOG_PATH || ''
 const SESSION_COOKIE = 'echofield_session'
 const SESSION_HEADER = 'x-echofield-session-id'
 const SESSION_MAX_AGE_SECONDS = 7 * 24 * 60 * 60
@@ -41,6 +42,43 @@ function persistSessions() {
   } catch (error) {
     console.warn('[echofield] session store save failed:', error)
   }
+}
+
+function appendAuthLog(message) {
+  if (!SESSION_LOG_PATH) return
+  try {
+    fs.mkdirSync(path.dirname(SESSION_LOG_PATH), { recursive: true })
+    fs.appendFileSync(
+      SESSION_LOG_PATH,
+      `${new Date().toISOString()} ${message}\n`,
+      'utf8',
+    )
+  } catch {
+    // Diagnostics must never block login.
+  }
+}
+
+function normalizeCookie(input) {
+  const raw = Array.isArray(input) ? input.join('; ') : String(input || '')
+  const ignored = new Set([
+    'path',
+    'domain',
+    'expires',
+    'max-age',
+    'samesite',
+    'secure',
+    'httponly',
+  ])
+  const cookies = new Map()
+  for (const part of raw.split(';')) {
+    const value = part.trim()
+    const separator = value.indexOf('=')
+    if (separator <= 0) continue
+    const name = value.slice(0, separator).trim()
+    if (!name || ignored.has(name.toLowerCase())) continue
+    cookies.set(name, `${name}=${value.slice(separator + 1).trim()}`)
+  }
+  return [...cookies.values()].join('; ')
 }
 
 loadSessions()
@@ -119,6 +157,7 @@ const server = http.createServer((req, res) => {
     },
     (proxyRes) => {
       const chunks = []
+      const upstreamSetCookies = proxyRes.headers['set-cookie'] || []
       proxyRes.on('data', (chunk) => chunks.push(chunk))
       proxyRes.on('end', () => {
         let body = Buffer.concat(chunks)
@@ -126,16 +165,35 @@ const server = http.createServer((req, res) => {
         if (pathname === '/login/qr/check') {
           try {
             const parsed = JSON.parse(body.toString('utf8'))
-            if (parsed?.code === 803 && typeof parsed.cookie === 'string' && parsed.cookie) {
-              session.neteaseCookie = parsed.cookie
-              persistSessions()
-              if (process.env.ECHOFIELD_DEBUG_SESSION) {
-                console.log(
-                  `[echofield] session captured QR cookie id=${sessionId} length=${parsed.cookie.length}`,
+            const code = Number(parsed?.code ?? parsed?.data?.code)
+            appendAuthLog(
+              `qr_check code=${code || 'unknown'} session=${sessionId.slice(0, 8)} hasBodyCookie=${Boolean(parsed?.cookie || parsed?.data?.cookie)} hasSetCookie=${upstreamSetCookies.length > 0}`,
+            )
+            if (code === 803) {
+              const cookie = normalizeCookie([
+                parsed?.cookie,
+                parsed?.data?.cookie,
+                ...upstreamSetCookies,
+              ])
+              if (!cookie) {
+                appendAuthLog(`qr_success_without_cookie session=${sessionId.slice(0, 8)}`)
+              } else {
+                session.neteaseCookie = cookie
+                appendAuthLog(
+                  `qr_cookie_saved session=${sessionId.slice(0, 8)} length=${cookie.length}`,
                 )
+                persistSessions()
+                if (process.env.ECHOFIELD_DEBUG_SESSION) {
+                  console.log(
+                    `[echofield] session captured QR cookie id=${sessionId} length=${cookie.length}`,
+                  )
+                }
+                parsed.cookie = undefined
+                if (parsed.data && typeof parsed.data === 'object') {
+                  parsed.data.cookie = undefined
+                }
+                body = Buffer.from(JSON.stringify(parsed))
               }
-              parsed.cookie = undefined
-              body = Buffer.from(JSON.stringify(parsed))
             }
           } catch {
             // Keep the upstream response intact when it is not JSON.
@@ -144,6 +202,7 @@ const server = http.createServer((req, res) => {
 
         if (pathname === '/logout') {
           session.neteaseCookie = ''
+          appendAuthLog(`logout session=${sessionId.slice(0, 8)}`)
           persistSessions()
         }
 

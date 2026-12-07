@@ -287,6 +287,7 @@ export default function ImmersiveApp() {
   const albumSourcePlaylistRef = useRef<Playlist | null>(null)
   const selectedAlbumRef = useRef<Album | null>(null)
   const playerTransitionTimerRef = useRef(0)
+  const qrScannedAtRef = useRef(0)
   const nextRef = useRef<(() => void) | null>(null)
   const [engine] = useState(() => new AudioEngine())
   const native = window.echofieldNative
@@ -1189,6 +1190,7 @@ export default function ImmersiveApp() {
 
   const beginLogin = useCallback(async () => {
     setLoginOpen(true)
+    qrScannedAtRef.current = 0
     setQr({ stage: 'loading', key: '', image: '', message: '正在生成二维码' })
     try {
       const key = await getQrKey()
@@ -1212,6 +1214,7 @@ export default function ImmersiveApp() {
     let cancelled = false
     let polling = false
     let timer = 0
+    let consecutiveErrors = 0
 
     const poll = async () => {
       if (cancelled || polling) return
@@ -1219,15 +1222,26 @@ export default function ImmersiveApp() {
       try {
         const status = await checkQr(qr.key)
         if (cancelled) return
+        consecutiveErrors = 0
         if (status.code === 803) {
           setQr((value) => ({ ...value, stage: 'success', message: '登录成功，正在读取账号' }))
-          window.setTimeout(() => setLoginOpen(false), 900)
-          void refreshAccount().then((user) => {
-            if (user) {
-              setNotice(`已登录：${user.nickname}`)
-              void loadHome()
+          void (async () => {
+            for (let attempt = 0; attempt < 4; attempt++) {
+              const user = await refreshAccount()
+              if (user) {
+                setLoginOpen(false)
+                setNotice(`已登录：${user.nickname}`)
+                void loadHome()
+                return
+              }
+              await new Promise((resolve) => window.setTimeout(resolve, 700))
             }
-          })
+            setQr((value) => ({
+              ...value,
+              stage: 'error',
+              message: '扫码成功，但账号信息读取失败。请重新登录或检查网络。',
+            }))
+          })()
           return
         }
         if (status.code === 800) {
@@ -1235,19 +1249,38 @@ export default function ImmersiveApp() {
           return
         }
         if (status.code === 802) {
+          qrScannedAtRef.current = Date.now()
           setQr((value) => ({ ...value, stage: 'scanned', message: '已扫码，请在手机上确认登录' }))
+        } else if (qrScannedAtRef.current) {
+          const scannedFor = Date.now() - qrScannedAtRef.current
+          if (scannedFor > 45_000) {
+            setQr((value) => ({
+              ...value,
+              stage: 'expired',
+              message: '扫码后未完成确认，请重新生成二维码',
+            }))
+            return
+          }
+          setQr((value) => ({
+            ...value,
+            stage: 'scanned',
+            message: '已扫码，请在手机上确认登录',
+          }))
         } else {
           setQr((value) => ({ ...value, stage: 'waiting', message: '请使用网易云音乐 App 扫码' }))
         }
-        timer = window.setTimeout(poll, 1800)
+        timer = window.setTimeout(poll, qrScannedAtRef.current ? 2800 : 2200)
       } catch (error) {
-        if (!cancelled) {
+        consecutiveErrors += 1
+        if (!cancelled && consecutiveErrors >= 3) {
           setQr((value) => ({
             ...value,
             stage: 'error',
             message: error instanceof Error ? error.message : '登录状态检查失败',
           }))
+          return
         }
+        if (!cancelled) timer = window.setTimeout(poll, 3000)
       } finally {
         polling = false
       }
@@ -2320,6 +2353,15 @@ export default function ImmersiveApp() {
               {qr.stage === 'success' && (
                 <span className="qr-overlay success">
                   <span>✓</span>
+                </span>
+              )}
+              {qr.stage === 'scanned' && (
+                <span className="qr-overlay scanned">
+                  <span>
+                    <Icon name="login" size={24} />
+                    <strong>已扫码</strong>
+                    <small>请在手机上确认登录</small>
+                  </span>
                 </span>
               )}
               {qr.stage === 'expired' && (
