@@ -24,7 +24,7 @@ function sendJson(res, status, data) {
   res.end(JSON.stringify(data))
 }
 
-async function proxyApi(req, res, apiTarget) {
+async function proxyApi(req, res, apiTarget, sessionId) {
   const incoming = new URL(req.url || '/', 'http://127.0.0.1')
   const target = new URL(incoming.pathname.replace(/^\/api/, '') || '/', apiTarget)
   target.search = incoming.search
@@ -34,6 +34,7 @@ async function proxyApi(req, res, apiTarget) {
     'user-agent': req.headers['user-agent'] || 'Echofield desktop',
   }
   if (req.headers.cookie) headers.cookie = req.headers.cookie
+  if (sessionId) headers['x-echofield-session-id'] = sessionId
 
   const body =
     req.method && !['GET', 'HEAD'].includes(req.method)
@@ -97,10 +98,16 @@ function serveStatic(req, res, distDir) {
   fs.createReadStream(filePath).pipe(res)
 }
 
-export function startDesktopServer({ distDir, apiTarget, port = 0, host = '127.0.0.1' }) {
+export function startDesktopServer({
+  distDir,
+  apiTarget,
+  sessionId = '',
+  port = 0,
+  host = '127.0.0.1',
+}) {
   const server = http.createServer((req, res) => {
     if (req.url?.startsWith('/api/')) {
-      void proxyApi(req, res, apiTarget)
+      void proxyApi(req, res, apiTarget, sessionId)
       return
     }
     serveStatic(req, res, distDir)

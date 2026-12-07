@@ -8,6 +8,7 @@ const HOST = process.env.HOST || '127.0.0.1'
 const INTERNAL_API = process.env.INTERNAL_API || 'http://127.0.0.1:3002'
 const SESSION_STORE_PATH = process.env.SESSION_STORE_PATH || ''
 const SESSION_COOKIE = 'echofield_session'
+const SESSION_HEADER = 'x-echofield-session-id'
 const SESSION_MAX_AGE_SECONDS = 7 * 24 * 60 * 60
 const sessions = new Map()
 
@@ -83,10 +84,11 @@ function copyResponseHeaders(headers) {
 
 const server = http.createServer((req, res) => {
   const browserCookies = parseCookies(req.headers.cookie)
-  let sessionId = browserCookies[SESSION_COOKIE]
+  const explicitSessionId = String(req.headers[SESSION_HEADER] || '').slice(0, 128)
+  let sessionId = explicitSessionId || browserCookies[SESSION_COOKIE]
   let isNewSession = false
   if (!sessionId || !sessions.has(sessionId)) {
-    sessionId = randomUUID()
+    if (!sessionId) sessionId = randomUUID()
     isNewSession = true
     sessions.set(sessionId, {
       neteaseCookie: '',
@@ -99,6 +101,11 @@ const server = http.createServer((req, res) => {
   const pathname = new URL(req.url || '/', INTERNAL_API).pathname
   const target = new URL(req.url || '/', INTERNAL_API)
   if (session.neteaseCookie) target.searchParams.set('cookie', session.neteaseCookie)
+  if (process.env.ECHOFIELD_DEBUG_SESSION) {
+    console.log(
+      `[echofield] session request id=${sessionId} requested=${explicitSessionId || '-'} explicit=${Boolean(explicitSessionId)} size=${sessions.size} path=${pathname} hasCookie=${Boolean(session.neteaseCookie)}`,
+    )
+  }
 
   const proxyReq = http.request(
     target,
@@ -122,6 +129,11 @@ const server = http.createServer((req, res) => {
             if (parsed?.code === 803 && typeof parsed.cookie === 'string' && parsed.cookie) {
               session.neteaseCookie = parsed.cookie
               persistSessions()
+              if (process.env.ECHOFIELD_DEBUG_SESSION) {
+                console.log(
+                  `[echofield] session captured QR cookie id=${sessionId} length=${parsed.cookie.length}`,
+                )
+              }
               parsed.cookie = undefined
               body = Buffer.from(JSON.stringify(parsed))
             }
