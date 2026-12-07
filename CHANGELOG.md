@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.4
+
+- Keep the QR polling effect alive when the state changes from waiting to scanned.
+- Prevent the immediate duplicate check that previously caused a `400` response right after `802`.
+
 ## 0.1.3
 
 - Preserve the scanned state when the QR service briefly returns a transient error.

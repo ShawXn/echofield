@@ -166,8 +166,9 @@ const server = http.createServer((req, res) => {
           try {
             const parsed = JSON.parse(body.toString('utf8'))
             const code = Number(parsed?.code ?? parsed?.data?.code)
+            const message = String(parsed?.message ?? parsed?.data?.message ?? '').slice(0, 80)
             appendAuthLog(
-              `qr_check code=${code || 'unknown'} session=${sessionId.slice(0, 8)} hasBodyCookie=${Boolean(parsed?.cookie || parsed?.data?.cookie)} hasSetCookie=${upstreamSetCookies.length > 0}`,
+              `qr_check code=${code || 'unknown'} message=${message || '-'} session=${sessionId.slice(0, 8)} hasBodyCookie=${Boolean(parsed?.cookie || parsed?.data?.cookie)} hasSetCookie=${upstreamSetCookies.length > 0}`,
             )
             if (code === 803) {
               const cookie = normalizeCookie([

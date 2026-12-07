@@ -6,6 +6,7 @@ const URL_TO_OPEN = process.env.PAGE_URL || 'http://127.0.0.1:5173/'
 const VIEWPORT_WIDTH = Number(process.env.VIEWPORT_WIDTH || 1440)
 const VIEWPORT_HEIGHT = Number(process.env.VIEWPORT_HEIGHT || 900)
 const VIEWPORT_MOBILE = process.env.VIEWPORT_MOBILE === 'true'
+const SKIP_NAVIGATE = process.env.SKIP_NAVIGATE === 'true'
 const SCREENSHOT_PATH = process.env.SCREENSHOT_PATH || 'refs/app-screenshot.png'
 const POST_CLICK_WAIT_MS = Number(process.env.POST_CLICK_WAIT_MS || 1200)
 
@@ -72,8 +73,12 @@ await send('Emulation.setDeviceMetricsOverride', {
   deviceScaleFactor: 1,
   mobile: VIEWPORT_MOBILE,
 })
-await send('Page.navigate', { url: URL_TO_OPEN })
-await sleep(8000)
+if (!SKIP_NAVIGATE) {
+  await send('Page.navigate', { url: URL_TO_OPEN })
+  await sleep(8000)
+} else {
+  await sleep(500)
+}
 
 if (process.env.CLICK_X && process.env.CLICK_Y) {
   const x = Number(process.env.CLICK_X)

@@ -1291,7 +1291,7 @@ export default function ImmersiveApp() {
       cancelled = true
       window.clearTimeout(timer)
     }
-  }, [loadHome, loginOpen, qr.key, qr.stage, refreshAccount])
+  }, [loadHome, loginOpen, qr.key, refreshAccount])
 
   const signOut = useCallback(async () => {
     try {
