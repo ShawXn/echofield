@@ -178,6 +178,7 @@ async function boot() {
   process.env.HOST = '127.0.0.1'
   process.env.INTERNAL_API = `http://127.0.0.1:${apiPort}`
   process.env.SESSION_STORE_PATH = sessionStorePath
+  process.env.SESSION_LOG_PATH = path.join(app.getPath('userData'), 'auth-debug.log')
   await import(pathToFileURL(path.join(appRoot, 'server', 'session-api.mjs')).href)
   await waitForService(`http://127.0.0.1:${sessionPort}/user/account`)
 

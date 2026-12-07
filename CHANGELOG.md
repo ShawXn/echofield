@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.1.3
+
+- Preserve the scanned state when the QR service briefly returns a transient error.
+- Slow QR polling and retry transient failures instead of immediately reverting to the waiting state.
+- Expire a scanned-but-unconfirmed login after 45 seconds with a clear regeneration message.
+
+## 0.1.2
+
+- Accept QR success codes as numbers or strings and nested API responses.
+- Extract Netease login cookies from both the response body and `Set-Cookie` headers.
+- Retry account loading after QR authorization.
+- Add an explicit “scanned, confirm on phone” overlay and non-sensitive auth diagnostics.
+
 ## 0.1.1
 
 - Fix desktop QR login sessions being replaced on each request.
