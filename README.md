@@ -34,7 +34,7 @@ Echofield 是一个 Windows 桌面音乐日记与 AI 场景歌单策展应用。
 安装文件：
 
 ```text
-release/Echofield Setup 0.1.0.exe
+release/Echofield Setup 0.1.1.exe
 ```
 
 支持 Windows 10/11 x64。双击安装程序，选择当前用户或所有用户，按向导完成安装。安装后可从桌面快捷方式或开始菜单启动 Echofield。

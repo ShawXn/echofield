@@ -1,7 +1,7 @@
 {
   "name": "echofield",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "description": "Echofield desktop music journal and local AI playlist curator",
   "author": "XinNing Xiao",
@@ -13,7 +13,8 @@
     "check": "tsc --noEmit && vite build",
     "test:ai": "node scripts/ai-curator-check.mjs",
     "test:database": "node scripts/database-check.mjs",
-    "test": "pnpm test:ai && pnpm test:database",
+    "test:session": "node scripts/session-api-check.mjs",
+    "test": "pnpm test:ai && pnpm test:database && pnpm test:session",
     "preview": "vite preview",
     "api": "node server/api.mjs",
     "api:session": "node server/session-api.mjs",

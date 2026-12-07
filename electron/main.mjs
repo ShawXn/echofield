@@ -54,6 +54,18 @@ function requireDatabase() {
   return database
 }
 
+function getDesktopSessionId() {
+  const sessionIdPath = path.join(app.getPath('userData'), 'desktop-session-id.txt')
+  if (fs.existsSync(sessionIdPath)) {
+    const stored = fs.readFileSync(sessionIdPath, 'utf8').trim()
+    if (stored) return stored
+  }
+  const sessionId = randomUUID()
+  fs.mkdirSync(path.dirname(sessionIdPath), { recursive: true })
+  fs.writeFileSync(sessionIdPath, sessionId, 'utf8')
+  return sessionId
+}
+
 function registerIpc() {
   ipcMain.handle('native:get-info', () => ({
     isDesktop: true,
@@ -177,6 +189,7 @@ async function boot() {
   desktopServer = await startDesktopServer({
     distDir: path.join(appRoot, 'dist'),
     apiTarget: `http://127.0.0.1:${sessionPort}`,
+    sessionId: getDesktopSessionId(),
   })
 
   mainWindow = new BrowserWindow({
