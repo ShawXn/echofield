@@ -90,6 +90,30 @@ interface Window {
       exportDatabase: () => Promise<string | null>
     }
     ai: {
+      getConfig: () => Promise<{
+        configured: boolean
+        provider: 'deepseek' | 'local'
+        model: 'deepseek-chat' | 'deepseek-reasoner'
+        keyHint: string
+        source: 'environment' | 'secure-storage' | 'none'
+      }>
+      setDeepSeek: (payload: {
+        key: string
+        model: 'deepseek-chat' | 'deepseek-reasoner'
+      }) => Promise<{
+        configured: boolean
+        provider: 'deepseek' | 'local'
+        model: 'deepseek-chat' | 'deepseek-reasoner'
+        keyHint: string
+        source: 'environment' | 'secure-storage' | 'none'
+      }>
+      clearDeepSeek: () => Promise<{
+        configured: boolean
+        provider: 'deepseek' | 'local'
+        model: 'deepseek-chat' | 'deepseek-reasoner'
+        keyHint: string
+        source: 'environment' | 'secure-storage' | 'none'
+      }>
       curate: (payload: {
         query: string
         candidates: Array<{
@@ -102,6 +126,10 @@ interface Window {
         sceneLabel: string
         confidence: number
         model: string
+        title: string
+        summary?: string
+        provider: 'deepseek' | 'local' | 'local-fallback'
+        warning?: string
         items: Array<{ track: NativeTrack; score: number; reason: string }>
         rawJson: string
       }>

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.1
+
+- Make the local fallback playlist length variable instead of always returning 12 tracks.
+- Honor explicit Arabic or Chinese track counts in both DeepSeek and local curation.
+
+## 0.2.0
+
+- Add optional DeepSeek song curation with secure local API-key storage.
+- Validate DeepSeek output against real candidate IDs and allow variable playlist length.
+- Respect explicit track counts and remove the fixed 12-track result.
+- Add DeepSeek model settings, failure fallback, and larger AI curator controls.
+
 ## 0.1.5
 
 - Detect the desktop public IP once at startup and pin Netease requests to the same network identity.

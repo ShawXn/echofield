@@ -45,4 +45,12 @@ contract.items.forEach((item, index) => {
   assert.ok(item.reason.length >= 4)
 })
 
+const limited = curator.curate({
+  query: '学习时只要三首安静的歌',
+  candidates,
+  historyIds: [],
+  rejectedScenes: [],
+})
+assert.equal(limited.items.length, 3)
+
 console.log(`AI curator check passed: ${contract.sceneLabel}, ${contract.items.length} tracks`)
