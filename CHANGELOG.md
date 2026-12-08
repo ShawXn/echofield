@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.2
+
+- Validate DeepSeek API keys against the model endpoint before saving them.
+- Replace raw HTTP 401 responses with a clear invalid-key message.
+- Label saved credentials as stored rather than claiming a successful connection.
+
 ## 0.2.1
 
 - Make the local fallback playlist length variable instead of always returning 12 tracks.

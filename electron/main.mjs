@@ -134,6 +134,27 @@ function getDeepSeekConfig() {
   }
 }
 
+async function verifyDeepSeekKey(key) {
+  let response
+  try {
+    response = await fetch('https://api.deepseek.com/models', {
+      headers: {
+        Authorization: `Bearer ${key}`,
+        Accept: 'application/json',
+      },
+      signal: AbortSignal.timeout(15_000),
+    })
+  } catch {
+    throw new Error('无法连接 DeepSeek，请检查网络后重试')
+  }
+  if (response.status === 401 || response.status === 403) {
+    throw new Error('DeepSeek API Key 无效或已失效，请在平台重新创建后再填写')
+  }
+  if (!response.ok) {
+    throw new Error(`DeepSeek Key 验证失败（HTTP ${response.status}）`)
+  }
+}
+
 function registerIpc() {
   ipcMain.handle('native:get-info', () => ({
     isDesktop: true,
@@ -185,12 +206,13 @@ function registerIpc() {
   )
 
   ipcMain.handle('ai:get-config', () => getDeepSeekConfig())
-  ipcMain.handle('ai:set-deepseek', (_event, payload) => {
+  ipcMain.handle('ai:set-deepseek', async (_event, payload) => {
     const key = String(payload?.key || '').trim()
     const model = String(payload?.model || 'deepseek-chat')
     if (!['deepseek-chat', 'deepseek-reasoner'].includes(model)) {
       throw new Error('不支持的 DeepSeek 模型')
     }
+    if (key) await verifyDeepSeekKey(key)
     if (key) requireDatabase().setSetting(DEEPSEEK_KEY_SETTING, encryptSecret(key))
     if (!getDeepSeekKey()) throw new Error('请输入 DeepSeek API Key')
     requireDatabase().setSetting(DEEPSEEK_MODEL_SETTING, model)

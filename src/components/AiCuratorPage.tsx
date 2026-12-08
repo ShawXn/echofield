@@ -313,7 +313,7 @@ export function AiCuratorPage({ featuredTracks, onPlay }: AiCuratorPageProps) {
             <span className={aiConfig?.configured ? 'connected' : ''}>
               <i />
               {aiConfig?.configured
-                ? `${aiConfig.model} 已连接${aiConfig.keyHint ? ` · ${aiConfig.keyHint}` : ''}`
+                ? `DeepSeek Key 已保存${aiConfig.keyHint ? ` · ${aiConfig.keyHint}` : ''}`
                 : '当前使用本地轻量模型'}
             </span>
             <button onClick={openSettings}>
@@ -573,7 +573,7 @@ export function AiCuratorPage({ featuredTracks, onPlay }: AiCuratorPageProps) {
                 onClick={() => void saveDeepSeekConfig()}
                 disabled={savingConfig}
               >
-                {savingConfig ? '正在保存' : '保存配置'}
+                {savingConfig ? '正在验证' : '保存并测试'}
               </button>
             </div>
           </section>
