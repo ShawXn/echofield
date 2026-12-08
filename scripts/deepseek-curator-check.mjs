@@ -65,4 +65,22 @@ assert.throws(
   /不存在的歌曲 ID/,
 )
 
+const unauthorizedCurator = new DeepSeekCurator({
+  apiKey: 'invalid-key',
+  fetchImpl: async () => ({
+    ok: false,
+    status: 401,
+    text: async () => '{"error":{"message":"Authentication Fails"}}',
+  }),
+})
+await assert.rejects(
+  () =>
+    unauthorizedCurator.curate({
+      query: '运动会燃一点的歌',
+      candidates,
+      historyIds: [],
+    }),
+  /API Key 无效或已失效/,
+)
+
 console.log('DeepSeek curator check passed: variable count, explicit count, and ID validation verified')

@@ -1,7 +1,7 @@
 {
   "name": "echofield",
   "private": true,
-  "version": "0.2.1",
+  "version": "0.2.2",
   "type": "module",
   "description": "Echofield desktop music journal and local AI playlist curator",
   "author": "XinNing Xiao",

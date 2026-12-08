@@ -151,6 +151,9 @@ export class DeepSeekCurator {
     })
     if (!response.ok) {
       const errorBody = await response.text().catch(() => '')
+      if (response.status === 401 || response.status === 403) {
+        throw new Error('DeepSeek API Key 无效或已失效，请在模型设置中重新填写')
+      }
       throw new Error(
         `DeepSeek 请求失败（HTTP ${response.status}）${errorBody ? `：${errorBody.slice(0, 180)}` : ''}`,
       )
