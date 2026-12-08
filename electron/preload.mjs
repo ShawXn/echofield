@@ -23,6 +23,9 @@ contextBridge.exposeInMainWorld('echofieldNative', {
   },
   ai: {
     curate: (payload) => ipcRenderer.invoke('ai:curate', payload),
+    getConfig: () => ipcRenderer.invoke('ai:get-config'),
+    setDeepSeek: (payload) => ipcRenderer.invoke('ai:set-deepseek', payload),
+    clearDeepSeek: () => ipcRenderer.invoke('ai:clear-deepseek'),
   },
   notify: (title, body) => ipcRenderer.invoke('native:notify', { title, body }),
   exportPlaylist: (playlist) => ipcRenderer.invoke('native:export-playlist', playlist),

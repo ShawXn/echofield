@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, Notification, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Notification, safeStorage, shell } from 'electron'
 import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import net from 'node:net'
@@ -6,10 +6,14 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { EchofieldDatabase } from './database.mjs'
 import { LocalAiCurator } from './ai-curator.mjs'
+import { DeepSeekCurator } from './deepseek-curator.mjs'
 import { startDesktopServer } from '../server/desktop-server.mjs'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const appRoot = path.join(__dirname, '..')
+const DEEPSEEK_KEY_SETTING = 'deepseek_api_key'
+const DEEPSEEK_MODEL_SETTING = 'deepseek_model'
+const AI_PROVIDER_SETTING = 'ai_provider'
 
 function ignoreBrokenPipe(error) {
   if (error?.code !== 'EPIPE') throw error
@@ -93,6 +97,43 @@ function getDesktopSessionId() {
   return sessionId
 }
 
+function encryptSecret(value) {
+  if (!safeStorage.isEncryptionAvailable()) {
+    throw new Error('当前系统无法使用安全凭据存储')
+  }
+  return `safe:${safeStorage.encryptString(value).toString('base64')}`
+}
+
+function decryptSecret(value) {
+  if (!value) return ''
+  if (!value.startsWith('safe:')) return ''
+  if (!safeStorage.isEncryptionAvailable()) return ''
+  try {
+    return safeStorage.decryptString(Buffer.from(value.slice(5), 'base64'))
+  } catch {
+    return ''
+  }
+}
+
+function getDeepSeekKey() {
+  if (process.env.DEEPSEEK_API_KEY) return process.env.DEEPSEEK_API_KEY
+  return decryptSecret(requireDatabase().getSetting(DEEPSEEK_KEY_SETTING))
+}
+
+function getDeepSeekConfig() {
+  const key = getDeepSeekKey()
+  const model = requireDatabase().getSetting(DEEPSEEK_MODEL_SETTING) || 'deepseek-chat'
+  return {
+    configured: Boolean(key),
+    provider: key ? 'deepseek' : 'local',
+    model: ['deepseek-chat', 'deepseek-reasoner'].includes(model)
+      ? model
+      : 'deepseek-chat',
+    keyHint: key ? `••••${key.slice(-4)}` : '',
+    source: process.env.DEEPSEEK_API_KEY ? 'environment' : key ? 'secure-storage' : 'none',
+  }
+}
+
 function registerIpc() {
   ipcMain.handle('native:get-info', () => ({
     isDesktop: true,
@@ -143,15 +184,66 @@ function registerIpc() {
     requireDatabase().setSetting(String(key), String(value)),
   )
 
-  ipcMain.handle('ai:curate', (_event, payload) => {
+  ipcMain.handle('ai:get-config', () => getDeepSeekConfig())
+  ipcMain.handle('ai:set-deepseek', (_event, payload) => {
+    const key = String(payload?.key || '').trim()
+    const model = String(payload?.model || 'deepseek-chat')
+    if (!['deepseek-chat', 'deepseek-reasoner'].includes(model)) {
+      throw new Error('不支持的 DeepSeek 模型')
+    }
+    if (key) requireDatabase().setSetting(DEEPSEEK_KEY_SETTING, encryptSecret(key))
+    if (!getDeepSeekKey()) throw new Error('请输入 DeepSeek API Key')
+    requireDatabase().setSetting(DEEPSEEK_MODEL_SETTING, model)
+    requireDatabase().setSetting(AI_PROVIDER_SETTING, 'deepseek')
+    return getDeepSeekConfig()
+  })
+  ipcMain.handle('ai:clear-deepseek', () => {
+    requireDatabase().setSetting(DEEPSEEK_KEY_SETTING, '')
+    requireDatabase().setSetting(AI_PROVIDER_SETTING, 'local')
+    return getDeepSeekConfig()
+  })
+
+  ipcMain.handle('ai:curate', async (_event, payload) => {
     if (!aiCurator) throw new Error('AI 策展器尚未初始化')
     const stats = requireDatabase().getStats()
-    return aiCurator.curate({
-      query: String(payload?.query || ''),
-      candidates: Array.isArray(payload?.candidates) ? payload.candidates : [],
-      historyIds: (stats.topTracks ?? []).map((track) => track.id),
+    const query = String(payload?.query || '')
+    const candidates = Array.isArray(payload?.candidates) ? payload.candidates : []
+    const historyIds = (stats.topTracks ?? []).map((track) => track.id)
+    const key = getDeepSeekKey()
+    if (key) {
+      try {
+        const config = getDeepSeekConfig()
+        const curator = new DeepSeekCurator({
+          apiKey: key,
+          model: config.model,
+        })
+        return await curator.curate({ query, candidates, historyIds })
+      } catch (error) {
+        const local = aiCurator.curate({
+          query,
+          candidates,
+          historyIds,
+          rejectedScenes: stats.rejectedScenes ?? [],
+        })
+        return {
+          ...local,
+          provider: 'local-fallback',
+          title: `${local.sceneLabel}场景歌单`,
+          warning: `DeepSeek 调用失败，已使用本地模型：${error instanceof Error ? error.message : '未知错误'}`,
+        }
+      }
+    }
+    const local = aiCurator.curate({
+      query,
+      candidates,
+      historyIds,
       rejectedScenes: stats.rejectedScenes ?? [],
     })
+    return {
+      ...local,
+      provider: 'local',
+      title: `${local.sceneLabel}场景歌单`,
+    }
   })
 
   ipcMain.handle('native:notify', (_event, { title, body }) => {

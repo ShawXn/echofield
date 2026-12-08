@@ -99,6 +99,14 @@ function candidateText(candidate) {
     .join(' ')
 }
 
+function requestedTrackCount(query) {
+  const digitMatch = String(query).match(/(\d{1,2})\s*首/)
+  if (digitMatch) return Math.max(1, Math.min(15, Number(digitMatch[1])))
+  const chineseCounts = { 一: 1, 两: 2, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 十: 10 }
+  const chineseMatch = String(query).match(/([一两二三四五六七八九十])\s*首/)
+  return chineseMatch ? chineseCounts[chineseMatch[1]] : null
+}
+
 function parseCurationPayload(serialized, rankedById) {
   let payload
   try {
@@ -204,7 +212,7 @@ export class LocalAiCurator {
       if (String(track.name).length > 72) continue
       uniqueCandidates.set(Number(track.id), candidate)
     }
-    const ranked = [...uniqueCandidates.values()]
+    const rankedAll = [...uniqueCandidates.values()]
       .map((candidate) => {
         const score = this.scoreCandidate(candidate, classified.scene, recent)
         const text = candidateText(candidate)
@@ -220,9 +228,18 @@ export class LocalAiCurator {
         }
       })
       .sort((left, right) => right.score - left.score)
-      .slice(0, Math.min(12, candidates.length))
 
-    if (ranked.length === 0) throw new Error('AI 没有找到与场景匹配的歌曲')
+    if (rankedAll.length === 0) throw new Error('AI 没有找到与场景匹配的歌曲')
+    const requestedCount = requestedTrackCount(query)
+    const ranked = requestedCount
+      ? rankedAll.slice(0, requestedCount)
+      : (() => {
+          const threshold = Math.max(0.35, rankedAll[0].score - 0.18)
+          const strongMatches = rankedAll.filter((item) => item.score >= threshold).slice(0, 14)
+          return strongMatches.length >= 5
+            ? strongMatches
+            : rankedAll.slice(0, Math.min(5, rankedAll.length))
+        })()
     const rejected = rejectedScenes.find((item) => item.scene === classified.scene)
     const confidencePenalty = Math.min(0.18, Number(rejected?.count ?? 0) * 0.03)
     const confidence = Math.max(0.01, classified.confidence - confidencePenalty)

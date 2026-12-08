@@ -22,6 +22,7 @@ type IconName =
   | 'music'
   | 'logout'
   | 'wallpaper'
+  | 'settings'
 
 type IconProps = {
   name: IconName
@@ -199,6 +200,14 @@ export function Icon({ name, size = 18, filled = false, className }: IconProps) 
           <rect x="3.5" y="5" width="17" height="14" rx="2" />
           <circle cx="9" cy="10" r="1.5" />
           <path d="m5.5 17 4.2-4.5 3.1 3 2.2-2.2 3.5 3.7" />
+        </svg>
+      )
+    case 'settings':
+      return (
+        <svg {...props}>
+          <path d="M4 7h10M18 7h2M4 17h2M10 17h10" />
+          <circle cx="16" cy="7" r="2" />
+          <circle cx="8" cy="17" r="2" />
         </svg>
       )
   }

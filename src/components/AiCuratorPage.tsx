@@ -26,11 +26,20 @@ type NativeStats = {
   }
 }
 
+type AiConfig = {
+  configured: boolean
+  provider: 'deepseek' | 'local'
+  model: 'deepseek-chat' | 'deepseek-reasoner'
+  keyHint: string
+  source: 'environment' | 'secure-storage' | 'none'
+}
+
 const PROMPT_PRESETS = [
   '早上坐地铁，想听轻快但不太吵的歌',
   '写代码时循环，不要打断思路',
   '睡前放松，慢一点、温柔一点',
-  '跑步和力量训练，需要明显鼓点',
+  '运动会，燃一点、节奏强，但不要土味喊麦',
+  '下雨天一个人在家，想听华语慢歌',
 ]
 
 function uniqueTracks(tracks: Track[]) {
@@ -84,6 +93,15 @@ export function AiCuratorPage({ featuredTracks, onPlay }: AiCuratorPageProps) {
   const [stats, setStats] = useState<NativeStats | null>(null)
   const [source, setSource] = useState<'online' | 'cache' | null>(null)
   const [savingFeedback, setSavingFeedback] = useState(false)
+  const [aiConfig, setAiConfig] = useState<AiConfig | null>(null)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [apiKey, setApiKey] = useState('')
+  const [model, setModel] = useState<'deepseek-chat' | 'deepseek-reasoner'>('deepseek-chat')
+  const [savingConfig, setSavingConfig] = useState(false)
+  const [settingsError, setSettingsError] = useState<string | null>(null)
+  const [provider, setProvider] = useState<'deepseek' | 'local' | 'local-fallback' | null>(null)
+  const [resultSummary, setResultSummary] = useState('')
+  const [warning, setWarning] = useState<string | null>(null)
 
   const refreshLocalData = useCallback(async () => {
     if (!native) return
@@ -99,6 +117,56 @@ export function AiCuratorPage({ featuredTracks, onPlay }: AiCuratorPageProps) {
     void refreshLocalData()
   }, [refreshLocalData])
 
+  useEffect(() => {
+    if (!native) return
+    void native.ai.getConfig().then((config) => {
+      setAiConfig(config)
+      setModel(config.model)
+    })
+  }, [native])
+
+  const openSettings = () => {
+    setApiKey('')
+    setSettingsError(null)
+    setModel(aiConfig?.model ?? 'deepseek-chat')
+    setSettingsOpen(true)
+  }
+
+  const saveDeepSeekConfig = async () => {
+    if (!native) return
+    if (!apiKey.trim() && !aiConfig?.configured) {
+      setSettingsError('请输入 DeepSeek API Key')
+      return
+    }
+    setSavingConfig(true)
+    setSettingsError(null)
+    try {
+      const config = await native.ai.setDeepSeek({ key: apiKey.trim(), model })
+      setAiConfig(config)
+      setSettingsOpen(false)
+      setApiKey('')
+    } catch (nextError) {
+      setSettingsError(nextError instanceof Error ? nextError.message : 'DeepSeek 配置保存失败')
+    } finally {
+      setSavingConfig(false)
+    }
+  }
+
+  const clearDeepSeekConfig = async () => {
+    if (!native) return
+    setSavingConfig(true)
+    setSettingsError(null)
+    try {
+      const config = await native.ai.clearDeepSeek()
+      setAiConfig(config)
+      setModel(config.model)
+    } catch (nextError) {
+      setSettingsError(nextError instanceof Error ? nextError.message : 'DeepSeek 配置清除失败')
+    } finally {
+      setSavingConfig(false)
+    }
+  }
+
   const generate = async () => {
     const query = prompt.trim()
     if (!native) {
@@ -112,6 +180,9 @@ export function AiCuratorPage({ featuredTracks, onPlay }: AiCuratorPageProps) {
 
     setGenerating(true)
     setError(null)
+    setWarning(null)
+    setProvider(null)
+    setResultSummary('')
     setPlaylist(null)
     try {
       const [searchResult, fresh, daily] = await Promise.all([
@@ -163,7 +234,7 @@ export function AiCuratorPage({ featuredTracks, onPlay }: AiCuratorPageProps) {
         candidates: lyricCandidates,
       })
       const saved = await native.database.saveCuration({
-        name: `AI · ${result.sceneLabel} · ${new Date().toLocaleDateString('zh-CN')}`,
+        name: result.title || `AI · ${result.sceneLabel} · ${new Date().toLocaleDateString('zh-CN')}`,
         query,
         scene: result.scene,
         model: result.model,
@@ -172,8 +243,14 @@ export function AiCuratorPage({ featuredTracks, onPlay }: AiCuratorPageProps) {
       })
       setPlaylist(saved)
       setSource(candidateSource)
+      setProvider(result.provider)
+      setResultSummary(result.summary || '')
+      setWarning(result.warning || null)
       await refreshLocalData()
-      void native.notify('AI 场景歌单已生成', `${result.sceneLabel} · ${saved.items?.length ?? 0} 首`)
+      void native.notify(
+        result.provider === 'deepseek' ? 'DeepSeek 歌单已生成' : 'AI 场景歌单已生成',
+        `${result.title || result.sceneLabel} · ${saved.items?.length ?? 0} 首`,
+      )
     } catch (nextError) {
       setError(nextError instanceof Error ? nextError.message : 'AI 策展失败')
     } finally {
@@ -229,9 +306,21 @@ export function AiCuratorPage({ featuredTracks, onPlay }: AiCuratorPageProps) {
     <section className="ai-curator-page">
       <header className="curator-header">
         <div>
-          <span className="album-page-kicker">LOCAL MACHINE LEARNING</span>
+          <span className="album-page-kicker">DEEPSEEK × LOCAL CURATION</span>
           <h1>AI 场景策展</h1>
-          <p>结合本地收听历史，为当前场景重排候选歌曲。</p>
+          <p>理解活动、情绪、节奏和语言偏好，从真实候选歌曲中精准策展。</p>
+          <div className="curator-model-row">
+            <span className={aiConfig?.configured ? 'connected' : ''}>
+              <i />
+              {aiConfig?.configured
+                ? `${aiConfig.model} 已连接${aiConfig.keyHint ? ` · ${aiConfig.keyHint}` : ''}`
+                : '当前使用本地轻量模型'}
+            </span>
+            <button onClick={openSettings}>
+              <Icon name="settings" size={14} />
+              模型设置
+            </button>
+          </div>
         </div>
         <div className="curator-stats">
           <span>
@@ -269,7 +358,11 @@ export function AiCuratorPage({ featuredTracks, onPlay }: AiCuratorPageProps) {
             </div>
             <button className="curator-generate" onClick={() => void generate()} disabled={generating}>
               {generating ? <span className="play-spinner" /> : <Icon name="compass" size={16} />}
-              {generating ? '正在本地分析' : '生成场景歌单'}
+              {generating
+                ? aiConfig?.configured
+                  ? 'DeepSeek 正在理解场景'
+                  : '正在本地分析'
+                : '生成场景歌单'}
             </button>
             {error && <p className="curator-error">{error}</p>}
           </section>
@@ -280,9 +373,15 @@ export function AiCuratorPage({ featuredTracks, onPlay }: AiCuratorPageProps) {
                 <div>
                   <span>
                     {playlist.scene.toUpperCase()} PLAYLIST ·{' '}
-                    {source === 'cache' ? 'LOCAL CACHE' : 'ONLINE CANDIDATES'}
+                    {source === 'cache' ? 'LOCAL CACHE' : 'ONLINE CANDIDATES'} ·{' '}
+                    {provider === 'deepseek'
+                      ? 'DEEPSEEK'
+                      : provider === 'local-fallback'
+                        ? 'LOCAL FALLBACK'
+                        : 'LOCAL AI'}
                   </span>
                   <h2>{playlist.name}</h2>
+                  {resultSummary && <p className="curator-result-summary">{resultSummary}</p>}
                 </div>
                 <div className="curator-result-actions">
                   <div className="curator-feedback" role="group" aria-label="AI 歌单反馈">
@@ -315,6 +414,7 @@ export function AiCuratorPage({ featuredTracks, onPlay }: AiCuratorPageProps) {
                   </button>
                 </div>
               </div>
+              {warning && <p className="curator-warning">{warning}</p>}
               <div className="curator-track-grid">
                 {playlist.items.map((item, index) => (
                   <button
@@ -416,6 +516,69 @@ export function AiCuratorPage({ featuredTracks, onPlay }: AiCuratorPageProps) {
           ) : null}
         </aside>
       </div>
+
+      {settingsOpen && (
+        <div
+          className="curator-settings-backdrop"
+          onMouseDown={(event) => event.target === event.currentTarget && setSettingsOpen(false)}
+        >
+          <section className="curator-settings-panel" role="dialog" aria-modal="true">
+            <div className="curator-settings-head">
+              <div>
+                <span>DEEPSEEK API</span>
+                <h2>模型设置</h2>
+              </div>
+              <button onClick={() => setSettingsOpen(false)} title="关闭">
+                <Icon name="close" size={16} />
+              </button>
+            </div>
+            <label htmlFor="deepseek-key">API Key</label>
+            <input
+              id="deepseek-key"
+              type="password"
+              value={apiKey}
+              onChange={(event) => setApiKey(event.target.value)}
+              placeholder={
+                aiConfig?.configured
+                  ? `已保存 ${aiConfig.keyHint || 'API Key'}，留空则仅修改模型`
+                  : 'sk-...'
+              }
+              autoComplete="off"
+            />
+            <label htmlFor="deepseek-model">模型</label>
+            <select
+              id="deepseek-model"
+              value={model}
+              onChange={(event) =>
+                setModel(event.target.value as 'deepseek-chat' | 'deepseek-reasoner')
+              }
+            >
+              <option value="deepseek-chat">deepseek-chat · 推荐</option>
+              <option value="deepseek-reasoner">deepseek-reasoner · 深度推理</option>
+            </select>
+            <p>
+              Key 通过系统安全存储加密保存在本机。启用后，场景描述、候选歌曲、歌手、专辑和歌词摘录会发送到
+              DeepSeek 用于本次策展。
+            </p>
+            {settingsError && <p className="curator-settings-error">{settingsError}</p>}
+            <div className="curator-settings-actions">
+              {aiConfig?.source === 'secure-storage' && (
+                <button className="danger" onClick={() => void clearDeepSeekConfig()} disabled={savingConfig}>
+                  清除 Key
+                </button>
+              )}
+              <button onClick={() => setSettingsOpen(false)}>取消</button>
+              <button
+                className="primary"
+                onClick={() => void saveDeepSeekConfig()}
+                disabled={savingConfig}
+              >
+                {savingConfig ? '正在保存' : '保存配置'}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
     </section>
   )
 }
