@@ -493,6 +493,18 @@ export default function ImmersiveApp() {
   }, [palette])
 
   useEffect(() => {
+    const updateAmbient = () => {
+      const visible = !document.hidden && !panelOpen
+      const animatedView =
+        view === 'player' || view === 'albums' || view === 'albumDetail' || view === 'discover'
+      vizRef.current?.setActive(visible && animatedView)
+    }
+    updateAmbient()
+    document.addEventListener('visibilitychange', updateAmbient)
+    return () => document.removeEventListener('visibilitychange', updateAmbient)
+  }, [panelOpen, view])
+
+  useEffect(() => {
     if (!import.meta.env.DEV) return
     ;(window as any).__echo = {
       engine,
@@ -1584,7 +1596,7 @@ export default function ImmersiveApp() {
   return (
     <div
       ref={appRef}
-      className={`app immersive${panelOpen ? ' panel-open' : ''}${current ? ' has-track' : ''}${isAlbumMode ? ' album-mode' : ''}${view === 'discover' ? ' discover-mode' : ''}${mvUrl ? ' mv-mode' : ''}`}
+      className={`app immersive${panelOpen ? ' panel-open' : ''}${current ? ' has-track' : ''}${isAlbumMode ? ' album-mode' : ''}${view === 'discover' ? ' discover-mode' : ''}${view === 'curator' ? ' curator-mode' : ''}${view === 'search' ? ' search-mode' : ''}${mvUrl ? ' mv-mode' : ''}`}
       style={
         {
           '--accent': palette.a,

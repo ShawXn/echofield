@@ -7,6 +7,18 @@ process.env.HOST = process.env.HOST || '127.0.0.1'
 
 const require = createRequire(import.meta.url)
 
+function redactSensitiveLog(value) {
+  if (typeof value !== 'string') return value
+  return value
+    .replace(/([?&]cookie=)[^&\s]+/g, '$1[redacted]')
+    .replace(/(MUSIC_U=)[^;&\s]+/g, '$1[redacted]')
+}
+
+for (const method of ['log', 'info', 'warn', 'error']) {
+  const original = console[method].bind(console)
+  console[method] = (...args) => original(...args.map(redactSensitiveLog))
+}
+
 try {
   require('@neteasecloudmusicapienhanced/api/app.js')
 } catch (err) {

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.3
+
+- Pause the ambient WebGL scene on AI, search, and side-panel views.
+- Render the particle scene at 30 fps with fewer particles, ribbons, and a lower DPR cap.
+- Disable expensive backdrop blur on the AI curator surfaces and pause background haze animation.
+- Redact Netease cookies from desktop service logs.
+
 ## 0.2.2
 
 - Validate DeepSeek API keys against the model endpoint before saving them.

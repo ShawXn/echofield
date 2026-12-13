@@ -2,8 +2,10 @@ import * as THREE from 'three'
 import type { AudioEngine } from '../audio/engine'
 import { DEFAULT_PALETTE, type Palette } from '../utils/color'
 
-const PARTICLE_COUNT = 980
-const WIND_POINTS = 180
+const PARTICLE_COUNT = 520
+const WIND_POINTS = 88
+const MAX_PIXEL_RATIO = 1.35
+const TARGET_FPS = 30
 
 const particleVertexShader = /* glsl */ `
   attribute float aScale;
@@ -63,6 +65,8 @@ export class Visualizer {
   private startedAt = performance.now()
   private pulse = 0
   private raf = 0
+  private active = true
+  private lastFrameAt = 0
   private resizeObserver: ResizeObserver | null = null
   private disposed = false
 
@@ -73,10 +77,10 @@ export class Visualizer {
     this.renderer = new THREE.WebGLRenderer({
       canvas,
       alpha: true,
-      antialias: true,
+      antialias: false,
       powerPreference: 'high-performance',
     })
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO))
     this.renderer.setClearColor(0x000000, 0)
     this.renderer.outputColorSpace = THREE.SRGBColorSpace
 
@@ -128,7 +132,7 @@ export class Visualizer {
         uTime: { value: 0 },
         uBass: { value: 0 },
         uLevel: { value: 0 },
-        uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
+        uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO) },
       },
       vertexShader: particleVertexShader,
       fragmentShader: particleFragmentShader,
@@ -144,7 +148,6 @@ export class Visualizer {
     const ribbonSettings = [
       { y: 1.2, z: -34, phase: 0.2, opacity: 0.18 },
       { y: 5.4, z: -43, phase: 2.2, opacity: 0.11 },
-      { y: -1.7, z: -26, phase: 4.4, opacity: 0.1 },
     ]
 
     ribbonSettings.forEach((settings) => {
@@ -192,11 +195,29 @@ export class Visualizer {
     })
   }
 
+  setActive(active: boolean) {
+    if (this.active === active || this.disposed) return
+    this.active = active
+    if (active) {
+      this.lastFrameAt = 0
+      if (!this.raf) this.loop()
+    } else {
+      cancelAnimationFrame(this.raf)
+      this.raf = 0
+    }
+  }
+
   private loop = () => {
-    if (this.disposed) return
+    if (this.disposed || !this.active) {
+      this.raf = 0
+      return
+    }
     this.raf = requestAnimationFrame(this.loop)
 
-    const time = (performance.now() - this.startedAt) / 1000
+    const now = performance.now()
+    if (now - this.lastFrameAt < 1000 / TARGET_FPS) return
+    this.lastFrameAt = now
+    const time = (now - this.startedAt) / 1000
     const levels = this.engine.levels()
     this.pulse += (levels.pulse - this.pulse) * 0.2
 
@@ -238,7 +259,7 @@ export class Visualizer {
     const parent = this.canvas.parentElement
     const width = parent?.clientWidth || window.innerWidth
     const height = parent?.clientHeight || window.innerHeight
-    const pixelRatio = Math.min(window.devicePixelRatio || 1, 2)
+    const pixelRatio = Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO)
 
     this.renderer.setPixelRatio(pixelRatio)
     this.renderer.setSize(width, height, false)

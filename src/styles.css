@@ -244,6 +244,23 @@ input:focus-visible {
   pointer-events: none;
 }
 
+.app.curator-mode .ambient-canvas,
+.app.search-mode .ambient-canvas {
+  opacity: 0.38;
+}
+
+.app.curator-mode .haze,
+.app.search-mode .haze,
+.app.curator-mode .backdrop-layer.visible,
+.app.search-mode .backdrop-layer.visible {
+  animation-play-state: paused;
+}
+
+.app.curator-mode .backdrop-layer,
+.app.search-mode .backdrop-layer {
+  will-change: auto;
+}
+
 .cinematic-vignette {
   position: absolute;
   z-index: 3;
@@ -3632,6 +3649,14 @@ input:focus-visible {
   margin-right: auto;
   border-color: rgba(223, 155, 145, 0.2);
   color: #df9b91;
+}
+
+.app.curator-mode .curator-prompt-panel,
+.app.curator-mode .curator-library,
+.app.curator-mode .curator-result {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background-color: rgba(7, 10, 14, 0.82);
 }
 
 @media (max-width: 1080px) {
