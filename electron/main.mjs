@@ -165,6 +165,9 @@ function registerIpc() {
 
   ipcMain.handle('db:list-playlists', () => requireDatabase().listPlaylists())
   ipcMain.handle('db:get-playlist', (_event, id) => requireDatabase().getPlaylist(String(id)))
+  ipcMain.handle('db:update-playlist', (_event, { id, payload }) =>
+    requireDatabase().updatePlaylist(String(id), payload),
+  )
   ipcMain.handle('db:delete-playlist', (_event, id) =>
     requireDatabase().deletePlaylist(String(id)),
   )

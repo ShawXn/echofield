@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('echofieldNative', {
   database: {
     listPlaylists: () => ipcRenderer.invoke('db:list-playlists'),
     getPlaylist: (id) => ipcRenderer.invoke('db:get-playlist', id),
+    updatePlaylist: (id, payload) => ipcRenderer.invoke('db:update-playlist', { id, payload }),
     deletePlaylist: (id) => ipcRenderer.invoke('db:delete-playlist', id),
     saveCuration: (payload) => ipcRenderer.invoke('db:save-curation', payload),
     recordCurationFeedback: (id, feedback) =>

@@ -9,10 +9,12 @@ probe/
 *.log
 *.sqlite
 *-sessions.json
+__pycache__/
 .DS_Store
 deliverables/assets/
 deliverables/render*/
 deliverables/video-draft/
+deliverables/video-preview/
 refs/curator-check.png
 refs/curator-generated-check.png
 refs/desktop-home-check.png

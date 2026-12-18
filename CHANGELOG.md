@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.4
+
+- Add local AI playlist editing: rename, revise recommendation reasons, reorder tracks, and remove tracks.
+- Validate playlist edits in the desktop main process and persist them atomically in SQLite.
+- Clear outdated curation feedback after manual edits and cover edit/persistence behavior in database tests.
+- Refresh the submission report, recording script, checklist, and installer around the complete CRUD loop.
+
 ## 0.2.3
 
 - Pause the ambient WebGL scene on AI, search, and side-panel views.

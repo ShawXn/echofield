@@ -4,7 +4,7 @@ Add-Type -AssemblyName System.Windows.Forms
 
 $root = Split-Path -Parent $PSScriptRoot
 $output = Join-Path $root 'deliverables'
-$work = Join-Path $output 'video-draft'
+$work = Join-Path $output 'video-preview'
 New-Item -ItemType Directory -Path $work -Force | Out-Null
 
 $ffmpeg = Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages" -Recurse -File -Filter ffmpeg.exe -ErrorAction Stop |
@@ -20,56 +20,56 @@ $scenes = @(
   @{
     Title = 'Echofield 声场'
     Caption = 'AI 音乐日记与场景歌单策展桌面应用'
-    Narration = '这是一份三分钟以内的演示视频草稿。Echofield 声场把一句场景描述，转化为可保存、可播放、可反馈的本地 AI 歌单。正式提交前，需要使用本人声音重新录制旁白。'
+    Narration = '这是一份自动旁白预览，正式提交需要使用本人声音重录。Echofield 声场把一句场景描述，转化为可保存、可播放、可编辑、可反馈的本地 AI 歌单。'
     Image = Join-Path $root 'build\icon.png'
     TitleOnly = $true
   },
   @{
     Title = '01 安装'
     Caption = 'Windows 安装向导，选择当前用户即可完成安装'
-    Narration = '演示从安装开始。双击 Echofield 安装程序，选择仅为当前用户安装，然后按下一步完成安装。安装包内包含桌面主进程、SQLite、本地 AI 和网易云本地接口，不依赖临时网页隧道。'
-    Image = Join-Path $root 'refs\installer-window.png'
+    Narration = '演示从安装开始。双击零点二点四安装程序，选择仅为当前用户安装，然后按下一步完成安装。安装包内包含桌面主进程、SQLite、本地 AI 和网易云本地接口。'
+    Image = Join-Path $root 'refs\installer-window-024.png'
   },
   @{
     Title = '02 主界面'
     Caption = '我的歌单、发现、搜索、AI 策展与本地播放器'
-    Narration = '启动后进入主窗口。顶部可以切换我的歌单、发现、搜索和 AI 策展，底部播放器在不同页面保持固定。首次使用时，界面会引导扫码登录，并保留明确的空状态。'
+    Narration = '启动后进入主窗口。顶部可以切换我的歌单、发现、搜索和 AI 策展，底部播放器保持固定。首次使用时界面引导扫码登录，并为空列表和加载失败提供明确状态。'
     Image = Join-Path $root 'refs\login-fix-package-check.png'
   },
   @{
     Title = '03 场景输入'
     Caption = '用一句自然语言描述当前情境'
-    Narration = '进入 AI 策展。用户可以用自己的话描述场景，例如写代码时循环播放、不要打断思路。预设示例降低了首次使用门槛，输入内容不会上传到第三方模型。'
-    Image = Join-Path $root 'refs\curator-check.png'
+    Narration = '进入 AI 策展，用户可以直接描述活动、情绪、节奏和数量。默认使用本地模型，不需要密钥；只有主动配置 DeepSeek 后，场景和候选上下文才会发送给第三方模型。'
+    Image = Join-Path $root 'refs\curator-main-024.png'
   },
   @{
     Title = '04 AI 生成'
     Caption = '候选缓存、本地分类、排序和严格 JSON 校验'
-    Narration = '点击生成后，应用并行获取候选歌曲，并把元数据写入本地 SQLite。歌词、歌名、歌手、历史和场景关键词进入本地分类器，模型输出歌曲 ID、播放顺序和推荐理由，再由程序校验 ID 是否真实存在。'
-    Image = Join-Path $root 'refs\packaged-curator-check.png'
+    Narration = '应用先获取并缓存真实候选，再输出歌曲编号、顺序、理由和置信度。程序逐首校验候选编号、重复项、顺序和理由，只有全部合法才写入 SQLite。'
+    Image = Join-Path $root 'refs\curator-result-024.png'
   },
   @{
-    Title = '05 播放与反馈'
-    Caption = '歌单可直接播放、导出，并记录合适或不合适'
-    Narration = '生成结果包含十二首候选歌曲和每首歌的推荐理由。用户可以播放全部、导出 JSON 或删除歌单。标记合适之后，反馈会写入数据库，并在下一次同场景策展时参与排序。'
-    Image = Join-Path $root 'refs\curator-feedback-check.png'
+    Title = '05 播放、反馈与编辑'
+    Caption = '本地歌单支持改名、修改理由、调整曲序和移除单曲'
+    Narration = '结果可以播放、反馈、导出或删除。编辑窗口支持改名、修改理由、上移下移和移除单曲，保存时通过事务写回 SQLite，并清除不再适用的旧反馈。'
+    Image = Join-Path $root 'refs\curator-editor-check.png'
   },
   @{
     Title = '06 异常回退'
-    Caption = '接口失败时保留输入，并使用本地缓存继续策展'
-    Narration = '这里主动模拟网易云搜索、推荐和歌词接口失败。应用不会卡死，而是从本地 tracks 表读取缓存候选，继续完成分类和排序，并在结果标题中显示 local cache，明确告诉用户当前使用的是本地数据。'
+    Caption = '接口失败时使用本地缓存，模型失败时切回本地模型'
+    Narration = '断开网络后，应用从本地歌曲表读取缓存继续策展，并标注本地缓存。如果 DeepSeek 失败，也会切换到本地模型并说明原因，不会卡死或丢失输入。'
     Image = Join-Path $root 'refs\curator-offline-cache-check.png'
   },
   @{
     Title = '07 工程与数据'
-    Caption = 'SQLite 7 张表，AI、数据库和会话测试均已通过'
-    Narration = '本地数据库包含歌曲、歌单、歌单曲目、收听历史、AI 结果和设置等七张表。测试覆盖严格 JSON 契约、数据持久化、扫码 Cookie 捕获以及应用重启后的登录恢复。'
+    Caption = 'SQLite 6 张业务表，自动化测试覆盖核心契约'
+    Narration = '本地数据库包含歌曲、歌单、曲目、收听记录、AI 结果和设置六张业务表。测试覆盖两种 AI 契约、密钥校验、歌单增删改查、重启持久化和扫码恢复。'
     Image = Join-Path $root 'deliverables\assets\architecture.png'
   },
   @{
     Title = '08 交付说明'
-    Caption = '安装包与源码已生成，最终提交前需本人配音'
-    Narration = '当前安装包版本为零点幺点幺，源码仓库为 github dot com slash ShawXn slash echofield，Git 历史保留基线和五轮升级提交。课程要求视频本人出声讲解，这份自动配音成片仅用于对稿和镜头参考。'
+    Caption = '安装包与源码已生成，正式提交前需本人重录旁白'
+    Narration = '当前安装包版本为零点二点四，源码仓库为 github dot com slash ShawXn slash echofield，Git 历史保留基线和十二轮升级提交。这份自动配音成片仅用于对稿和镜头参考。'
     Image = $null
     TitleOnly = $false
   }
@@ -117,7 +117,7 @@ function New-Slide($scene, [int]$index) {
   $grayBrush = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(255, 170, 176, 184))
   $mutedBrush = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(255, 116, 124, 134))
 
-  $graphics.DrawString('ECHOFIELD 0.1.1  /  DEMO DRAFT', $smallFont, $mutedBrush, 64, 42)
+  $graphics.DrawString('ECHOFIELD 0.2.4  /  AUTO NARRATION PREVIEW', $smallFont, $mutedBrush, 64, 42)
   $graphics.DrawString(('{0:D2} / {1:D2}' -f ($index + 1), $scenes.Count), $smallFont, $mutedBrush, 1710, 42)
   $graphics.FillEllipse($accentBrush, 54, 94, 10, 10)
 
@@ -129,7 +129,7 @@ function New-Slide($scene, [int]$index) {
     $graphics.DrawString($scene.Title, $titleFont, $whiteBrush, (1920 - $titleSize.Width) / 2, 405)
     $subtitleSize = $graphics.MeasureString($scene.Caption, $subtitleFont)
     $graphics.DrawString($scene.Caption, $subtitleFont, $grayBrush, (1920 - $subtitleSize.Width) / 2, 515)
-    $note = '自动配音草稿 · 正式提交需本人重录旁白'
+    $note = '自动旁白预览 · 正式提交需本人重录旁白'
     $noteSize = $graphics.MeasureString($note, $smallFont)
     $graphics.DrawString($note, $smallFont, $accentBrush, (1920 - $noteSize.Width) / 2, 610)
   } else {
@@ -144,10 +144,10 @@ function New-Slide($scene, [int]$index) {
       $repoSize = $graphics.MeasureString($repo, $subtitleFont)
       $graphics.DrawString($repo, $subtitleFont, $accentBrush, (1920 - $repoSize.Width) / 2, 385)
       $details = @(
-        '安装包：release / Echofield Setup 0.1.1.exe',
+        '安装包：release / Echofield Setup 0.2.4.exe',
         '文档：Word / PDF 作品说明与完成度对照表',
-        '数据库：SQLite，7 张业务表',
-        '验证：AI、数据库、扫码会话测试均通过'
+        '数据库：SQLite，6 张业务表，支持歌单编辑',
+        '验证：AI、DeepSeek、CRUD、会话测试均通过'
       )
       $y = 470
       foreach ($line in $details) {
@@ -202,7 +202,7 @@ for ($index = 0; $index -lt $scenes.Count; $index++) {
 
 $list = Join-Path $work 'segments.txt'
 $segmentFiles | ForEach-Object { "file '$($_ -replace '\\','/')'" } | Set-Content -Encoding UTF8 $list
-$final = Join-Path $output 'Echofield_演示视频草稿_v0.1.1.mp4'
+$final = Join-Path $output 'Echofield_演示视频自动旁白_v0.2.4.mp4'
 & $ffmpeg -y -hide_banner -loglevel error -f concat -safe 0 -i $list -c copy -movflags +faststart $final
 if ($LASTEXITCODE -ne 0) { throw 'ffmpeg concat failed' }
 

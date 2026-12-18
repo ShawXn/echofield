@@ -216,6 +216,62 @@ export class EchofieldDatabase {
     return { ...playlist, items }
   }
 
+  updatePlaylist(id, payload) {
+    const name = String(payload?.name ?? '').trim()
+    if (name.length < 2 || name.length > 60) {
+      throw new Error('歌单名称需为 2 到 60 个字符')
+    }
+    const items = Array.isArray(payload?.items) ? payload.items : []
+    if (items.length === 0) throw new Error('歌单至少保留一首歌曲')
+
+    const existingTrackIds = new Set(
+      this.all('SELECT track_id FROM playlist_items WHERE playlist_id = ?', [id]).map((item) =>
+        Number(item.track_id),
+      ),
+    )
+    if (existingTrackIds.size === 0) throw new Error('没有找到可编辑的本地歌单')
+
+    const seen = new Set()
+    const normalizedItems = items.map((item) => {
+      const trackId = Number(item?.trackId)
+      const reason = String(item?.reason ?? '').trim()
+      if (!existingTrackIds.has(trackId)) {
+        throw new Error(`歌曲 ${trackId} 不在当前歌单中`)
+      }
+      if (seen.has(trackId)) throw new Error(`歌曲 ${trackId} 重复出现`)
+      if (reason.length < 4 || reason.length > 160) {
+        throw new Error('每首歌的推荐理由需为 4 到 160 个字符')
+      }
+      seen.add(trackId)
+      return { trackId, reason }
+    })
+
+    const now = Date.now()
+    this.db.run('BEGIN TRANSACTION')
+    try {
+      this.db.run('UPDATE playlists SET name = ?, updated_at = ? WHERE id = ?', [name, now, id])
+      this.db.run('DELETE FROM playlist_items WHERE playlist_id = ?', [id])
+      normalizedItems.forEach((item, index) => {
+        this.db.run(
+          `INSERT INTO playlist_items (playlist_id, track_id, position, reason)
+           VALUES (?, ?, ?, ?)`,
+          [id, item.trackId, index, item.reason],
+        )
+      })
+      // Manual edits make the previous AI-result feedback no longer applicable.
+      this.db.run(
+        "UPDATE ai_curations SET feedback = '', feedback_at = NULL WHERE id = ?",
+        [id],
+      )
+      this.db.run('COMMIT')
+      this.persist()
+      return this.getPlaylist(id)
+    } catch (error) {
+      this.db.run('ROLLBACK')
+      throw error
+    }
+  }
+
   recordCurationFeedback(id, feedback) {
     if (!['helpful', 'not_for_me'].includes(feedback)) {
       throw new Error('不支持的 AI 歌单反馈')

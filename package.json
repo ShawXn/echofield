@@ -1,7 +1,7 @@
 {
   "name": "echofield",
   "private": true,
-  "version": "0.2.3",
+  "version": "0.2.4",
   "type": "module",
   "description": "Echofield desktop music journal and local AI playlist curator",
   "author": "XinNing Xiao",
@@ -45,6 +45,7 @@
   "build": {
     "appId": "com.echofield.desktop",
     "productName": "Echofield",
+    "electronDist": "node_modules/electron/dist",
     "npmRebuild": false,
     "buildDependenciesFromSource": false,
     "directories": {

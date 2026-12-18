@@ -50,6 +50,13 @@ interface Window {
     database: {
       listPlaylists: () => Promise<NativePlaylist[]>
       getPlaylist: (id: string) => Promise<NativePlaylist | null>
+      updatePlaylist: (
+        id: string,
+        payload: {
+          name: string
+          items: Array<{ trackId: number; reason: string }>
+        },
+      ) => Promise<NativePlaylist>
       deletePlaylist: (id: string) => Promise<boolean>
       saveCuration: (payload: {
         id?: string

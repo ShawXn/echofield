@@ -23,6 +23,9 @@ type IconName =
   | 'logout'
   | 'wallpaper'
   | 'settings'
+  | 'edit'
+  | 'arrowUp'
+  | 'arrowDown'
 
 type IconProps = {
   name: IconName
@@ -208,6 +211,25 @@ export function Icon({ name, size = 18, filled = false, className }: IconProps) 
           <path d="M4 7h10M18 7h2M4 17h2M10 17h10" />
           <circle cx="16" cy="7" r="2" />
           <circle cx="8" cy="17" r="2" />
+        </svg>
+      )
+    case 'edit':
+      return (
+        <svg {...props}>
+          <path d="M4 20h4l10.5-10.5-4-4L4 16z" />
+          <path d="m13.5 6.5 4 4M12 20h8" />
+        </svg>
+      )
+    case 'arrowUp':
+      return (
+        <svg {...props}>
+          <path d="M12 19V5M6.5 10.5 12 5l5.5 5.5" />
+        </svg>
+      )
+    case 'arrowDown':
+      return (
+        <svg {...props}>
+          <path d="M12 5v14M6.5 13.5 12 19l5.5-5.5" />
         </svg>
       )
   }

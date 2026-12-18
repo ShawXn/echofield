@@ -102,6 +102,12 @@ export function AiCuratorPage({ featuredTracks, onPlay }: AiCuratorPageProps) {
   const [provider, setProvider] = useState<'deepseek' | 'local' | 'local-fallback' | null>(null)
   const [resultSummary, setResultSummary] = useState('')
   const [warning, setWarning] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+  const [editorOpen, setEditorOpen] = useState(false)
+  const [draftName, setDraftName] = useState('')
+  const [draftItems, setDraftItems] = useState<NativePlaylistItem[]>([])
+  const [savingEditor, setSavingEditor] = useState(false)
+  const [editorError, setEditorError] = useState<string | null>(null)
 
   const refreshLocalData = useCallback(async () => {
     if (!native) return
@@ -181,6 +187,8 @@ export function AiCuratorPage({ featuredTracks, onPlay }: AiCuratorPageProps) {
     setGenerating(true)
     setError(null)
     setWarning(null)
+    setNotice(null)
+    setEditorOpen(false)
     setProvider(null)
     setResultSummary('')
     setPlaylist(null)
@@ -261,10 +269,16 @@ export function AiCuratorPage({ featuredTracks, onPlay }: AiCuratorPageProps) {
   const recordFeedback = async (feedback: 'helpful' | 'not_for_me') => {
     if (!native || !playlist) return
     setSavingFeedback(true)
+    setNotice(null)
     try {
       const updated = await native.database.recordCurationFeedback(playlist.id, feedback)
       setPlaylist(updated)
       await refreshLocalData()
+      setNotice(
+        feedback === 'helpful'
+          ? '已记录为“合适”。'
+          : '已记录为“不合适”，本地策展将参考这条反馈。',
+      )
     } catch (nextError) {
       setError(nextError instanceof Error ? nextError.message : '反馈保存失败')
     } finally {
@@ -275,17 +289,104 @@ export function AiCuratorPage({ featuredTracks, onPlay }: AiCuratorPageProps) {
   const playPlaylist = async (id: string) => {
     if (!native) return
     const full = await native.database.getPlaylist(id)
-    if (!full?.items?.length) return
+    if (!full?.items?.length) {
+      setError('本地歌单已不存在或没有可播放曲目。')
+      return
+    }
+    setNotice(null)
     setPlaylist(full)
     const queue = full.items.map(nativeItemToTrack)
     onPlay(queue[0], queue)
   }
 
+  const openPlaylist = async (id: string) => {
+    if (!native) return
+    setError(null)
+    setNotice(null)
+    try {
+      const full = await native.database.getPlaylist(id)
+      if (!full?.items?.length) {
+        setError('本地歌单已不存在或没有可播放曲目。')
+        return
+      }
+      setPlaylist(full)
+      setSource(null)
+      setProvider(null)
+      setResultSummary('')
+      setWarning(null)
+    } catch (nextError) {
+      setError(nextError instanceof Error ? nextError.message : '本地歌单读取失败')
+    }
+  }
+
+  const openEditor = () => {
+    if (!playlist?.items?.length) return
+    setDraftName(playlist.name)
+    setDraftItems(playlist.items.map((item) => ({ ...item })))
+    setEditorError(null)
+    setNotice(null)
+    setEditorOpen(true)
+  }
+
+  const changeDraftReason = (id: number, reason: string) => {
+    setDraftItems((items) => items.map((item) => (item.id === id ? { ...item, reason } : item)))
+  }
+
+  const moveDraftItem = (index: number, offset: -1 | 1) => {
+    const target = index + offset
+    if (target < 0 || target >= draftItems.length) return
+    setDraftItems((items) => {
+      const next = [...items]
+      ;[next[index], next[target]] = [next[target], next[index]]
+      return next
+    })
+  }
+
+  const removeDraftItem = (id: number) => {
+    setDraftItems((items) => items.filter((item) => item.id !== id))
+  }
+
+  const savePlaylistEdits = async () => {
+    if (!native || !playlist) return
+    const name = draftName.trim()
+    if (name.length < 2) {
+      setEditorError('歌单名称至少需要 2 个字符。')
+      return
+    }
+    if (draftItems.length === 0) {
+      setEditorError('歌单至少保留一首歌曲。')
+      return
+    }
+    setSavingEditor(true)
+    setEditorError(null)
+    try {
+      const updated = await native.database.updatePlaylist(playlist.id, {
+        name,
+        items: draftItems.map((item) => ({ trackId: item.id, reason: item.reason.trim() })),
+      })
+      setPlaylist(updated)
+      setEditorOpen(false)
+      setNotice('歌单修改已保存，原反馈已清除。')
+      await refreshLocalData()
+    } catch (nextError) {
+      setEditorError(nextError instanceof Error ? nextError.message : '歌单保存失败')
+    } finally {
+      setSavingEditor(false)
+    }
+  }
+
   const removePlaylist = async (id: string) => {
     if (!native || !window.confirm('删除这份本地 AI 歌单？')) return
-    await native.database.deletePlaylist(id)
-    if (playlist?.id === id) setPlaylist(null)
-    await refreshLocalData()
+    setError(null)
+    setNotice(null)
+    try {
+      await native.database.deletePlaylist(id)
+      if (playlist?.id === id) setPlaylist(null)
+      await refreshLocalData()
+      setNotice('本地歌单已删除。')
+    } catch (nextError) {
+      setError(nextError instanceof Error ? nextError.message : '删除歌单失败')
+    }
   }
 
   if (!native) {
@@ -367,14 +468,26 @@ export function AiCuratorPage({ featuredTracks, onPlay }: AiCuratorPageProps) {
             {error && <p className="curator-error">{error}</p>}
           </section>
 
+          {notice && (
+            <p className="curator-notice" role="status">
+              {notice}
+            </p>
+          )}
+
           {playlist?.items?.length ? (
             <section className="curator-result">
               <div className="curator-result-head">
                 <div>
                   <span>
                     {playlist.scene.toUpperCase()} PLAYLIST ·{' '}
-                    {source === 'cache' ? 'LOCAL CACHE' : 'ONLINE CANDIDATES'} ·{' '}
-                    {provider === 'deepseek'
+                    {source === 'cache'
+                      ? 'LOCAL CACHE'
+                      : source === 'online'
+                        ? 'ONLINE CANDIDATES'
+                        : 'SAVED LOCAL'}{' '}
+                    ·{' '}
+                    {(provider ?? (playlist.model?.startsWith('deepseek') ? 'deepseek' : 'local')) ===
+                    'deepseek'
                       ? 'DEEPSEEK'
                       : provider === 'local-fallback'
                         ? 'LOCAL FALLBACK'
@@ -404,6 +517,10 @@ export function AiCuratorPage({ featuredTracks, onPlay }: AiCuratorPageProps) {
                       不合适
                     </button>
                   </div>
+                  <button onClick={openEditor}>
+                    <Icon name="edit" size={14} />
+                    编辑
+                  </button>
                   <button onClick={() => void native.exportPlaylist(playlist)}>
                     <Icon name="expand" size={14} />
                     导出
@@ -462,7 +579,7 @@ export function AiCuratorPage({ featuredTracks, onPlay }: AiCuratorPageProps) {
             <div className="curator-playlist-list">
               {savedPlaylists.map((item) => (
                 <div key={item.id} className={playlist?.id === item.id ? 'active' : ''}>
-                  <button className="curator-playlist-main" onClick={() => void playPlaylist(item.id)}>
+                  <button className="curator-playlist-main" onClick={() => void openPlaylist(item.id)}>
                     <strong>{item.name}</strong>
                     <small>
                       {item.track_count ?? 0} 首 ·{' '}
@@ -516,6 +633,125 @@ export function AiCuratorPage({ featuredTracks, onPlay }: AiCuratorPageProps) {
           ) : null}
         </aside>
       </div>
+
+      {editorOpen && playlist && (
+        <div
+          className="curator-editor-backdrop"
+          onMouseDown={(event) =>
+            event.target === event.currentTarget && !savingEditor && setEditorOpen(false)
+          }
+        >
+          <section
+            className="curator-editor-panel"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="curator-editor-title"
+          >
+            <div className="curator-settings-head">
+              <div>
+                <span>EDIT LOCAL PLAYLIST</span>
+                <h2 id="curator-editor-title">编辑本地歌单</h2>
+              </div>
+              <button
+                onClick={() => setEditorOpen(false)}
+                title="关闭"
+                aria-label="关闭歌单编辑"
+                disabled={savingEditor}
+              >
+                <Icon name="close" size={16} />
+              </button>
+            </div>
+
+            <label htmlFor="curator-editor-name">歌单名称</label>
+            <input
+              id="curator-editor-name"
+              value={draftName}
+              onChange={(event) => setDraftName(event.target.value)}
+              maxLength={60}
+              autoComplete="off"
+            />
+
+            <div className="curator-editor-summary">
+              <span>曲目与顺序</span>
+              <span>{draftItems.length} 首</span>
+            </div>
+            <div className="curator-editor-tracks">
+              {draftItems.map((item, index) => (
+                <div className="curator-editor-track" key={item.id}>
+                  <span
+                    className="curator-editor-cover"
+                    style={{
+                      backgroundImage: item.cover
+                        ? `url(${secureUrl(item.cover, 100)})`
+                        : undefined,
+                    }}
+                  >
+                    {String(index + 1).padStart(2, '0')}
+                  </span>
+                  <span className="curator-editor-track-meta">
+                    <strong>{item.name}</strong>
+                    <small>{item.artists}</small>
+                  </span>
+                  <input
+                    aria-label={`${item.name} 的推荐理由`}
+                    value={item.reason}
+                    onChange={(event) => changeDraftReason(item.id, event.target.value)}
+                    maxLength={160}
+                    placeholder="填写推荐理由"
+                  />
+                  <span className="curator-editor-track-actions">
+                    <button
+                      onClick={() => moveDraftItem(index, -1)}
+                      disabled={index === 0}
+                      title="上移"
+                      aria-label={`上移 ${item.name}`}
+                    >
+                      <Icon name="arrowUp" size={13} />
+                    </button>
+                    <button
+                      onClick={() => moveDraftItem(index, 1)}
+                      disabled={index === draftItems.length - 1}
+                      title="下移"
+                      aria-label={`下移 ${item.name}`}
+                    >
+                      <Icon name="arrowDown" size={13} />
+                    </button>
+                    <button
+                      className="danger"
+                      onClick={() => removeDraftItem(item.id)}
+                      disabled={draftItems.length === 1}
+                      title="移除歌曲"
+                      aria-label={`从歌单移除 ${item.name}`}
+                    >
+                      <Icon name="close" size={13} />
+                    </button>
+                  </span>
+                </div>
+              ))}
+            </div>
+            <p className="curator-editor-note">
+              修改会写回本地 SQLite；原有“合适 / 不合适”反馈将清除，避免与新版本不一致。
+            </p>
+            {editorError && (
+              <p className="curator-settings-error" role="alert">
+                {editorError}
+              </p>
+            )}
+            <div className="curator-settings-actions">
+              <button onClick={() => setEditorOpen(false)} disabled={savingEditor}>
+                取消
+              </button>
+              <button
+                className="primary"
+                onClick={() => void savePlaylistEdits()}
+                disabled={savingEditor}
+              >
+                {savingEditor ? '正在保存' : '保存修改'}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
 
       {settingsOpen && (
         <div
