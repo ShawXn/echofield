@@ -158,8 +158,9 @@ scripts/session-api-check.mjs     扫码 Cookie 与会话恢复测试
 
 - 作品说明 Word/PDF：`deliverables/Echofield_作品说明文档_v0.2.4.docx` 与同名 PDF。
 - AI 使用说明：`deliverables/AI使用说明.md`。
-- 自动旁白预览：`deliverables/Echofield_演示视频自动旁白_v0.2.4.mp4`。
-- 正式视频录制脚本：`deliverables/演示视频录制脚本.md`。
+- 真实录屏待配音成片：`deliverables/Echofield_待配音成片_字幕烧录_v0.2.4.mp4`。
+- 真实录屏字幕与逐句配音稿：`deliverables/Echofield_待配音字幕_v0.2.4.srt`、`deliverables/配音稿与时间轴_v0.2.4.md`。
+- 本人从头真机录屏备选脚本：`deliverables/演示视频录制脚本.md`。
 - 提交清单：`deliverables/提交清单.md`。
 
 ## 已知限制
